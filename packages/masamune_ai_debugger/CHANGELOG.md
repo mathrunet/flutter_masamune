@@ -1,5 +1,10 @@
 ## Unreleased
 
+ - **FEAT**(masamune_ai_debugger): support Google Cloud Vertex AI Live (`gemini-3.5-transcribe-live`) for the real-time voice input, the default provider of SamuraiAI. Previously the client spoke only one protocol, so the relay closed the connection and the overlay showed "The transcription server closed the connection.".
+   - `AIDebugSpeechToken` has `provider` (`AIDebugSpeechProvider.openai` / `vertex`, OpenAI when absent) and `transcriptionMode` (`AIDebugTranscriptionMode.smart` / `verbatim`); the Vertex AI sample rate defaults to 16000.
+   - Vertex AI audio is sent through the SamuraiAI `/ws/speech-live` relay as `realtimeInput` only around speech (`AIDebugVoiceSilenceSkipper`), `audioStreamEnd` is sent on stop, and made-up sentences are removed (`AIDebugVoiceProtocol.stripHallucinations`). The text shown so far is kept when no final text arrives.
+   - Relay errors (`{"error": {"code", "message"}}`) are reported with their code (`AIDebugVoiceProtocol.parseVertex`), and a closed connection includes the close code and reason. `AIDebugVoiceSocket` has `closeCode` and `closeReason`.
+   - The overlay asks to register the Vertex AI service account or the OpenAI API key, and shows the error code.
  - **FEAT**(masamune_ai_debugger): default manual requests to bypassPermissions. Settings already saved on the device keep their mode.
  - **BREAKING** **FIX**(masamune_ai_debugger): switch the real-time voice input from ElevenLabs Scribe to OpenAI Realtime transcription (`gpt-live-transcribe`) to match the new SamuraiAI `speech-token` response. The previous client was closed by OpenAI with `invalid_request_error`.
    - `AIDebugSpeechToken` now has `protocols` (the single-use key is passed as a WebSocket subprotocol), `sessionUpdate`, and `client` (`AIDebugSpeechClientConfig`: `commitSilenceMs`, `noiseGateDb`, `autoStopSilenceSec`, `replacements`); `keytermLibrary` is removed, `sampleRate` defaults to 24000, and `toString` does not include the URL or the protocols.
@@ -7,8 +12,7 @@
    - Recording stops automatically when the text does not change for `autoStopSilenceSec` seconds. Stopping before the connection now sends the buffered audio once connected.
    - `AIDebugVoiceSocketConnector` takes the subprotocols as a second argument, `AIDebugVoiceAudioSource.start` takes `sampleRate`, `AIDebugVoiceMessageType` has the OpenAI event kinds, and `AIDebugVoiceProtocol.buildAudioChunk` / `errorTypes` are replaced by `buildAppendMessage` / `commitMessage` / `buildSessionUpdate`.
    - The Android and iOS recorders capture at the sample rate passed from Dart (16 kHz when absent).
-   - The overlay asks to register the OpenAI API key under Samurai's voice input settings.
-
+  
 ## 3.12.0
 
  - **CO-AUTHORED-BY**: Claude Code <noreply@anthropic.com> ([d20431a8](https://github.com/mathrunet/flutter_masamune/commit/d20431a8bdaa8911b44ce8865ddac3255542e809))

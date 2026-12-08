@@ -158,11 +158,48 @@ class AIDebugSpeechClientConfig {
       "replacements: ${replacements.length})";
 }
 
-/// Connection information for OpenAI Realtime transcription returned by
-/// `POST /api/app-debug/runs/{runId}/speech-token`.
+/// The transcription server a speech token connects to (`provider` of the
+/// token).
+///
+/// 音声認識トークンの接続先（トークンの`provider`）。
+enum AIDebugSpeechProvider {
+  /// OpenAI Realtime (`gpt-live-transcribe`), connected directly with a
+  /// single-use key.
+  ///
+  /// OpenAI Realtime（`gpt-live-transcribe`）。使い捨てのキーで直接つなぎます。
+  openai,
+
+  /// Google Cloud Vertex AI Live (`gemini-3.5-transcribe-live`), connected
+  /// through the `/ws/speech-live` relay of SamuraiAI.
+  ///
+  /// Google Cloud Vertex AI Live（`gemini-3.5-transcribe-live`）。
+  /// SamuraiAIの`/ws/speech-live`リレーを経由してつなぎます。
+  vertex,
+}
+
+/// How Vertex AI reports the committed text (`client.transcriptionMode` of
+/// the token).
+///
+/// Vertex AIの確定文の届き方（トークンの`client.transcriptionMode`）。
+enum AIDebugTranscriptionMode {
+  /// `inputTranscription` is the whole session so far, and earlier turns may
+  /// be revised.
+  ///
+  /// `inputTranscription`がそれまでのセッション全体の文です（前の区切りが直る場合があります）。
+  smart,
+
+  /// `inputTranscription` is the text of the current turn only.
+  ///
+  /// `inputTranscription`が現在の区切りの文だけです。
+  verbatim,
+}
+
+/// Connection information for real-time transcription returned by
+/// `POST /api/app-debug/runs/{runId}/speech-token`, for either OpenAI
+/// Realtime or Vertex AI Live ([provider]).
 ///
 /// `POST /api/app-debug/runs/{runId}/speech-token`が返す、
-/// OpenAI Realtimeの文字起こしの接続情報。
+/// リアルタイム文字起こし（OpenAI RealtimeまたはVertex AI Live）の接続情報。
 @immutable
 class AIDebugSpeechToken {
   /// Creates speech token information.
@@ -170,6 +207,8 @@ class AIDebugSpeechToken {
   /// 音声認識トークンの情報を作成します。
   const AIDebugSpeechToken({
     required this.url,
+    this.provider = AIDebugSpeechProvider.openai,
+    this.transcriptionMode = AIDebugTranscriptionMode.smart,
     this.protocols = const [],
     this.sessionUpdate,
     this.modelId,
@@ -180,7 +219,9 @@ class AIDebugSpeechToken {
 
   /// Parses the JSON body returned by SamuraiAI.
   ///
-  /// SamuraiAIが返したJSONを解析します。
+  /// Responses without `provider` (older SamuraiAI versions) are OpenAI.
+  ///
+  /// SamuraiAIが返したJSONを解析します。`provider`が無い応答はOpenAIとして扱います。
   factory AIDebugSpeechToken.fromJson(Map<String, Object?> json) {
     final url = json["url"];
     if (url is! String || url.isEmpty) {
@@ -190,8 +231,20 @@ class AIDebugSpeechToken {
     final sessionUpdate = json["sessionUpdate"];
     final sampleRate = json["sampleRate"];
     final expiresAt = json["expiresAt"];
+    final client = json["client"];
+    final provider = json["provider"] == "vertex"
+        ? AIDebugSpeechProvider.vertex
+        : AIDebugSpeechProvider.openai;
+    final mode = client is Map ? client["transcriptionMode"] : null;
+    final defaultRate = provider == AIDebugSpeechProvider.vertex
+        ? vertexSampleRate
+        : defaultSampleRate;
     return AIDebugSpeechToken(
       url: url,
+      provider: provider,
+      transcriptionMode: mode is String && mode.toLowerCase() == "verbatim"
+          ? AIDebugTranscriptionMode.verbatim
+          : AIDebugTranscriptionMode.smart,
       protocols: protocols is List
           ? List.unmodifiable(
               protocols.whereType<String>().where((value) => value.isNotEmpty),
@@ -199,15 +252,16 @@ class AIDebugSpeechToken {
           : const [],
       sessionUpdate: sessionUpdate is Map
           ? Map<String, Object?>.unmodifiable(
-              sessionUpdate
-                  .map((key, value) => MapEntry(key.toString(), value)),
+              sessionUpdate.map(
+                (key, value) => MapEntry(key.toString(), value),
+              ),
             )
           : null,
       modelId: json["modelId"]?.toString(),
       sampleRate: sampleRate is num && sampleRate > 0
           ? sampleRate.toInt()
-          : defaultSampleRate,
-      client: AIDebugSpeechClientConfig.fromJson(json["client"]),
+          : defaultRate,
+      client: AIDebugSpeechClientConfig.fromJson(client),
       expiresAt: expiresAt is String ? DateTime.tryParse(expiresAt) : null,
     );
   }
@@ -218,10 +272,27 @@ class AIDebugSpeechToken {
   /// 応答に無いときのサンプリングレート。Realtime APIのPCM16は24kHzです。
   static const int defaultSampleRate = 24000;
 
-  /// WebSocket URL.
+  /// Sample rate used for Vertex AI when the response has none. The Live API
+  /// takes 16 kHz PCM16.
   ///
-  /// WebSocketのURL。
+  /// 応答に無いときのVertex AIのサンプリングレート。Live APIは16kHzのPCM16です。
+  static const int vertexSampleRate = 16000;
+
+  /// WebSocket URL. For Vertex AI it contains the single-use relay ticket,
+  /// so never log it.
+  ///
+  /// WebSocketのURL。Vertex AIでは使い捨てのチケットを含むため、ログに出さないでください。
   final String url;
+
+  /// The transcription server this token connects to.
+  ///
+  /// このトークンの接続先。
+  final AIDebugSpeechProvider provider;
+
+  /// How Vertex AI reports the committed text. Unused for OpenAI.
+  ///
+  /// Vertex AIの確定文の届き方。OpenAIでは使いません。
+  final AIDebugTranscriptionMode transcriptionMode;
 
   /// WebSocket subprotocols. They carry the single-use key, so never log them.
   ///
@@ -254,7 +325,8 @@ class AIDebugSpeechToken {
   final DateTime? expiresAt;
 
   @override
-  String toString() => "AIDebugSpeechToken(modelId: $modelId, "
+  String toString() =>
+      "AIDebugSpeechToken(provider: ${provider.name}, modelId: $modelId, "
       "sampleRate: $sampleRate, expiresAt: ${expiresAt?.toIso8601String()}, "
       "client: $client)";
 }
@@ -275,8 +347,17 @@ enum AIDebugVoiceMessageType {
   /// The server accepted a commit and created a turn.
   committed,
 
-  /// An error reported by the server.
+  /// An error reported by the server or the SamuraiAI relay.
   error,
+
+  /// Vertex AI: interim text of the current turn (replaces the previous
+  /// interim text).
+  interim,
+
+  /// Vertex AI: committed text (the whole session in
+  /// [AIDebugTranscriptionMode.smart], the current turn in
+  /// [AIDebugTranscriptionMode.verbatim]).
+  transcription,
 
   /// Any other message.
   other,
@@ -479,6 +560,159 @@ abstract final class AIDebugVoiceProtocol {
     return const AIDebugVoiceMessage(AIDebugVoiceMessageType.other);
   }
 
+  /// Builds a Vertex AI `realtimeInput` message for PCM16 LE mono [pcm].
+  ///
+  /// PCM16 LEモノラルの[pcm]からVertex AIの`realtimeInput`メッセージを作成します。
+  static Map<String, Object?> buildVertexAudioMessage(
+    List<int> pcm, {
+    required int sampleRate,
+  }) =>
+      {
+        "realtimeInput": {
+          "audio": {
+            "mimeType": "audio/pcm;rate=$sampleRate",
+            "data": base64Encode(pcm),
+          },
+        },
+      };
+
+  /// The Vertex AI message that ends the audio (the user stopped). Vertex AI
+  /// answers it with the final text.
+  ///
+  /// 音声の終わり（停止）を伝えるVertex AIのメッセージ。最後の確定文が返ります。
+  static const Map<String, Object?> vertexAudioEndMessage = {
+    "realtimeInput": {"audioStreamEnd": true},
+  };
+
+  /// Parses a frame received from Vertex AI through the SamuraiAI relay.
+  ///
+  /// Relay errors (`{"error": {"code", "message"}}`) are
+  /// [AIDebugVoiceMessageType.error].
+  ///
+  /// SamuraiAIのリレー経由でVertex AIから受信したフレームを解析します。
+  static AIDebugVoiceMessage parseVertex(Object? raw) {
+    Object? message;
+    try {
+      message = raw is String ? jsonDecode(raw) : raw;
+    } catch (_) {
+      return const AIDebugVoiceMessage(AIDebugVoiceMessageType.other);
+    }
+    if (message is! Map) {
+      return const AIDebugVoiceMessage(AIDebugVoiceMessageType.other);
+    }
+    final error = message["error"];
+    if (error != null) {
+      final code = error is Map ? error["code"] : null;
+      final detail = error is Map ? error["message"] : null;
+      return AIDebugVoiceMessage(
+        AIDebugVoiceMessageType.error,
+        code: code is String && code.isNotEmpty
+            ? code
+            : code is num
+                ? code.toString()
+                : "error",
+        text: detail is String && detail.isNotEmpty
+            ? detail
+            : "The speech recognition server reported an error.",
+      );
+    }
+    final content = message["serverContent"];
+    if (content is! Map) {
+      return const AIDebugVoiceMessage(AIDebugVoiceMessageType.other);
+    }
+    String? text(String key) {
+      final value = content[key];
+      if (value is! Map) return null;
+      final text = value["text"];
+      return text is String ? text : null;
+    }
+
+    final transcription = text("inputTranscription");
+    if (transcription != null) {
+      return AIDebugVoiceMessage(
+        AIDebugVoiceMessageType.transcription,
+        text: transcription,
+      );
+    }
+    final interim = text("interimInputTranscription");
+    if (interim != null) {
+      return AIDebugVoiceMessage(
+        AIDebugVoiceMessageType.interim,
+        text: interim,
+      );
+    }
+    return const AIDebugVoiceMessage(AIDebugVoiceMessageType.other);
+  }
+
+  /// Sentences generative recognizers tend to make up from silence or noise
+  /// (video outros, for example). [stripHallucinations] removes them only
+  /// when they appear as a sentence of their own.
+  ///
+  /// 生成型の認識が無音や雑音から作りがちな文（動画の締めの挨拶など）。
+  static const List<String> hallucinationPhrases = [
+    "ご視聴ありがとうございました",
+    "最後までご視聴いただきありがとうございました",
+    "最後までご視聴ありがとうございました",
+    "ご清聴ありがとうございました",
+    "チャンネル登録よろしくお願いします",
+    "チャンネル登録お願いします",
+    "チャンネル登録と高評価よろしくお願いします",
+    "thank you for watching",
+    "thanks for watching",
+    "please subscribe",
+  ];
+
+  static const String _sentenceEnds = "。．!！?？";
+
+  static final RegExp _sentenceNoise = RegExp(r"[\s。．.!！?？、,，…]");
+
+  static String _normalizeSentence(String text) =>
+      text.replaceAll(_sentenceNoise, "").toLowerCase();
+
+  /// Removes the [hallucinationPhrases] that stand alone as a sentence.
+  ///
+  /// 単独の文として現れた[hallucinationPhrases]を取り除きます。
+  static String stripHallucinations(String text) {
+    final chars = text.runes.map(String.fromCharCode).toList();
+    final sentences = <String>[];
+    var current = StringBuffer();
+    for (var i = 0; i < chars.length; i++) {
+      final char = chars[i];
+      if (char == "\n") {
+        if (current.isNotEmpty) {
+          sentences.add(current.toString());
+          current = StringBuffer();
+        }
+        final newlines = StringBuffer("\n");
+        while (i + 1 < chars.length && chars[i + 1] == "\n") {
+          newlines.write("\n");
+          i++;
+        }
+        sentences.add(newlines.toString());
+        continue;
+      }
+      current.write(char);
+      final nextIsEnd =
+          i + 1 < chars.length && _sentenceEnds.contains(chars[i + 1]);
+      if (_sentenceEnds.contains(char) && !nextIsEnd) {
+        sentences.add(current.toString());
+        current = StringBuffer();
+      }
+    }
+    if (current.isNotEmpty) sentences.add(current.toString());
+    final phrases = hallucinationPhrases.map(_normalizeSentence).toSet();
+    final kept = sentences.where((sentence) {
+      final normalized = _normalizeSentence(sentence);
+      return normalized.isEmpty || !phrases.contains(normalized);
+    }).toList();
+    if (kept.length == sentences.length) return text;
+    var joined = kept.join();
+    while (joined.contains("\n\n\n")) {
+      joined = joined.replaceAll("\n\n\n", "\n\n");
+    }
+    return joined.trim();
+  }
+
   static int _sample(List<int> pcm, int index) {
     final value = pcm[index * 2] | (pcm[index * 2 + 1] << 8);
     return value >= 0x8000 ? value - 0x10000 : value;
@@ -621,8 +855,10 @@ abstract final class AIDebugVoiceProtocol {
     int? end,
   }) {
     final piece = text.trim();
-    final from = (start == null || start < 0 ? value.length : start)
-        .clamp(0, value.length);
+    final from = (start == null || start < 0 ? value.length : start).clamp(
+      0,
+      value.length,
+    );
     final to = (end == null || end < 0 ? from : end).clamp(from, value.length);
     if (piece.isEmpty) return (value: value, cursor: to);
     final before = value.substring(0, from);
@@ -764,6 +1000,7 @@ class AIDebugVoiceTurnDetector {
   /// 次のチャンクの音量を渡し、区切りを送るべきときに`true`を返します。
   bool push(double rms) {
     final speaking = rms >= math.max(_minRms, _noiseFloor * noiseFloorFactor);
+    _speaking = speaking;
     if (speaking) {
       _speechMs += chunk.inMilliseconds;
       _silenceMs = 0;
@@ -785,12 +1022,156 @@ class AIDebugVoiceTurnDetector {
   /// 前の区切りのあとに十分な発話があったかどうか。
   bool get hasSpeech => _speechMs >= minSpeech.inMilliseconds;
 
+  /// Whether the last pushed chunk was speech.
+  ///
+  /// 最後に渡したチャンクが発話だったかどうか。
+  bool get isSpeaking => _speaking;
+
+  bool _speaking = false;
+
   /// Forgets the current turn.
   ///
   /// 現在の区切りを忘れます。
   void reset() {
     _speechMs = 0;
     _silenceMs = 0;
+  }
+}
+
+/// Does not send the audio while the user is silent (Vertex AI). Generative
+/// recognizers make up sentences from silence, breath and noise, so their
+/// source is not sent (and not billed).
+///
+/// 無音の間は音声を送りません（Vertex AI）。生成型の認識は無音・息・雑音から文を
+/// 作るため、その元を送らない（課金もされない）ようにします。
+class AIDebugVoiceSilenceSkipper {
+  /// Creates a silence skipper.
+  ///
+  /// 無音の送信停止を作成します。
+  AIDebugVoiceSilenceSkipper({
+    this.idle = const Duration(milliseconds: 2000),
+    this.preRoll = const Duration(milliseconds: 300),
+    this.chunk = AIDebugVoiceProtocol.chunkDuration,
+  });
+
+  /// Audio stops being sent after this much non-speech. The server VAD still
+  /// gets enough silence to end the turn.
+  ///
+  /// 発話でない状態がこの長さ続いたら送るのをやめます。
+  final Duration idle;
+
+  /// When speech starts again, this much of the audio before it is sent too.
+  ///
+  /// 発話が再び始まったとき、その前のこの長さの音声も送ります。
+  final Duration preRoll;
+
+  /// Length of one chunk.
+  ///
+  /// 1チャンクの長さ。
+  final Duration chunk;
+
+  bool _active = false;
+  int _silentMs = 0;
+  final List<Uint8List> _preRoll = [];
+
+  /// Returns the chunks to send now for one chunk of audio [pcm].
+  ///
+  /// 1チャンク分の音声[pcm]に対して、いま送るチャンクを返します。
+  List<Uint8List> push(Uint8List pcm, {required bool speaking}) {
+    if (speaking) {
+      _silentMs = 0;
+      if (_active) return [pcm];
+      _active = true;
+      final out = [..._preRoll, pcm];
+      _preRoll.clear();
+      return out;
+    }
+    if (_active) {
+      _silentMs += chunk.inMilliseconds;
+      if (_silentMs >= idle.inMilliseconds) {
+        _active = false;
+        _silentMs = 0;
+      }
+      return [pcm];
+    }
+    final limit = chunk.inMilliseconds <= 0
+        ? 0
+        : (preRoll.inMilliseconds / chunk.inMilliseconds).ceil();
+    if (limit > 0) {
+      _preRoll.add(pcm);
+      while (_preRoll.length > limit) {
+        _preRoll.removeAt(0);
+      }
+    }
+    return const [];
+  }
+}
+
+/// Interim and committed text of Vertex AI.
+///
+/// In [AIDebugTranscriptionMode.smart] `inputTranscription` is the whole
+/// session so far and may revise earlier turns, so while recording it is only
+/// shown (as the interim text) and it is committed when the user stops. In
+/// [AIDebugTranscriptionMode.verbatim] it is the current turn and is committed
+/// at once.
+class _AIDebugVoiceVertexTranscripts {
+  _AIDebugVoiceVertexTranscripts(AIDebugTranscriptionMode mode)
+      : _smart = mode == AIDebugTranscriptionMode.smart;
+
+  final bool _smart;
+  String _committed = "";
+  // The text shown last; it is committed if the session ends without a final
+  // text.
+  String _lastPartial = "";
+
+  ({String? partial, String? committed}) _partial(String text) {
+    if (text.isEmpty || text == _lastPartial) {
+      return (partial: null, committed: null);
+    }
+    _lastPartial = text;
+    return (partial: text, committed: null);
+  }
+
+  ({String? partial, String? committed}) interim(String text) {
+    final piece = AIDebugVoiceProtocol.stripHallucinations(text.trim());
+    return _partial(
+      _smart
+          ? AIDebugVoiceProtocol.joinTranscripts([_committed, piece])
+          : piece,
+    );
+  }
+
+  ({String? partial, String? committed}) transcription(
+    String text, {
+    required bool stopping,
+  }) {
+    final piece = AIDebugVoiceProtocol.stripHallucinations(text.trim());
+    if (!_smart) {
+      _lastPartial = "";
+      return (partial: null, committed: piece);
+    }
+    if (piece.isNotEmpty) {
+      _committed = piece;
+    } else if (_committed.isEmpty) {
+      // The first turn was empty (noise only): clear the interim text.
+      _lastPartial = "";
+      return (partial: null, committed: "");
+    }
+    if (stopping) {
+      _lastPartial = "";
+      final committed = _committed;
+      _committed = "";
+      return (partial: null, committed: committed);
+    }
+    return _partial(_committed);
+  }
+
+  /// Commits what is shown when the session ends without a final text.
+  String? leftover() {
+    _committed = "";
+    final text = _lastPartial;
+    _lastPartial = "";
+    return text.isEmpty ? null : text;
   }
 }
 
@@ -837,8 +1218,9 @@ class AIDebugVoiceTranscriptAssembler {
       _lastPartial = "";
       onCommitted?.call(item.text.trim());
     }
-    final partial =
-        AIDebugVoiceProtocol.joinTranscripts(_items.map((item) => item.text));
+    final partial = AIDebugVoiceProtocol.joinTranscripts(
+      _items.map((item) => item.text),
+    );
     if (partial != _lastPartial) {
       _lastPartial = partial;
       onPartial?.call(partial);
@@ -971,13 +1353,19 @@ enum AIDebugVoiceState {
 /// One real-time voice input from the microphone button to the last
 /// committed transcript.
 ///
-/// The audio is captured natively and streamed straight to OpenAI Realtime
-/// transcription with a single-use key issued by SamuraiAI; SamuraiAI never
-/// relays audio. The client detects turns from the audio level and sends
-/// `input_audio_buffer.commit` after speech followed by silence.
+/// The audio is captured natively and streamed to the transcription server
+/// chosen by SamuraiAI ([AIDebugSpeechToken.provider]):
+///
+/// - OpenAI Realtime: sent directly with a single-use key. The client detects
+///   turns from the audio level and sends `input_audio_buffer.commit` after
+///   speech followed by silence.
+/// - Vertex AI Live: sent through the `/ws/speech-live` relay of SamuraiAI
+///   with a single-use ticket. Vertex AI detects the turns itself; audio is
+///   sent only around speech, and `audioStreamEnd` is sent on stop.
 ///
 /// マイクボタンの押下から最後の確定文までの1回分のリアルタイム音声入力。
-/// 音声はSamuraiAIが発行した使い捨てのキーでOpenAIへ直接送ります。
+/// 音声はSamuraiAIが選んだ接続先（OpenAIへ直接、またはSamuraiAIのリレー経由で
+/// Vertex AIへ）に送ります。
 class AIDebugVoiceSession {
   /// Creates a voice input session for [controller].
   ///
@@ -1072,8 +1460,12 @@ class AIDebugVoiceSession {
   StreamSubscription<Uint8List>? _audioSubscription;
   StreamSubscription<Object?>? _socketSubscription;
   final BytesBuilder _pending = BytesBuilder(copy: false);
-  // Messages waiting for the connection. `null` is a commit.
-  final List<Uint8List?> _queue = [];
+  // Chunks waiting for the connection. A `null` pcm is a commit.
+  final List<({Uint8List? pcm, bool speaking})> _queue = [];
+  // Vertex AI only.
+  final AIDebugVoiceSilenceSkipper _skipper = AIDebugVoiceSilenceSkipper();
+  _AIDebugVoiceVertexTranscripts? _vertex;
+  bool _vertexAudioSent = false;
   final int _captureRate;
   AIDebugSpeechClientConfig _client;
   late AIDebugVoiceNoiseGate _gate;
@@ -1097,6 +1489,8 @@ class AIDebugVoiceSession {
   ///
   /// 現在の状態。
   AIDebugVoiceState get state => _state;
+
+  bool get _isVertex => _token?.provider == AIDebugSpeechProvider.vertex;
 
   void _setState(AIDebugVoiceState value) {
     if (_state == value) return;
@@ -1139,21 +1533,20 @@ class AIDebugVoiceSession {
       _lastSampleRate = token.sampleRate;
       _lastClient = token.client;
       if (_closed) return _release();
+      if (token.provider == AIDebugSpeechProvider.vertex) {
+        _vertex = _AIDebugVoiceVertexTranscripts(token.transcriptionMode);
+      }
       _applyClient(token.client);
       final socket = await _connector(Uri.parse(token.url), token.protocols);
       _socket = socket;
       if (_closed) return _release();
       _socketSubscription = socket.messages.listen(
         _onMessage,
-        onError: (Object error) => _fail(
-          AIDebugVoiceException("connection", error.toString()),
-        ),
+        onError: (Object error) =>
+            _fail(AIDebugVoiceException("connection", error.toString())),
         onDone: () {
           if (!_closed && _stopCompleter == null) {
-            _fail(const AIDebugVoiceException(
-              "connection_closed",
-              "The transcription server closed the connection.",
-            ));
+            _fail(_closedError(socket));
           } else {
             _teardown();
           }
@@ -1162,7 +1555,8 @@ class AIDebugVoiceSession {
       );
       _connected = true;
       final update = token.sessionUpdate;
-      if (update != null) {
+      // Vertex AI is set up by the relay.
+      if (update != null && token.provider == AIDebugSpeechProvider.openai) {
         socket.send(
           jsonEncode(AIDebugVoiceProtocol.buildSessionUpdate(update)),
         );
@@ -1208,7 +1602,7 @@ class AIDebugVoiceSession {
     if (_closed) return completer.future;
     final rest = _pending.takeBytes();
     if (rest.isNotEmpty) _processChunk(rest);
-    if (_turns.hasSpeech) _commit();
+    if (_turns.hasSpeech && !_isVertex) _commit();
     _turns.reset();
     _finalReady = true;
     _sendFinalIfReady();
@@ -1218,7 +1612,21 @@ class AIDebugVoiceSession {
   /// Stops immediately without waiting for the final transcript.
   ///
   /// 最後の確定文を待たずにすぐ停止します。
-  void cancel() => _teardown();
+  void cancel() => _teardown(keepText: false);
+
+  static AIDebugVoiceException _closedError(AIDebugVoiceSocket socket) {
+    final code = socket.closeCode;
+    final reason = socket.closeReason;
+    final detail = code == null
+        ? ""
+        : reason == null || reason.isEmpty
+            ? " ($code)"
+            : " ($code: $reason)";
+    return AIDebugVoiceException(
+      "connection_closed",
+      "The transcription server closed the connection$detail.",
+    );
+  }
 
   void _applyClient(AIDebugSpeechClientConfig client) {
     final previous = _client;
@@ -1249,8 +1657,10 @@ class AIDebugVoiceSession {
   void _processChunk(Uint8List pcm) {
     final gated = _gate.apply(pcm);
     final commit = _turns.push(gated.rms);
-    _enqueue(gated.pcm);
-    if (commit) _commit();
+    _enqueue(gated.pcm, speaking: _turns.isSpeaking);
+    // Vertex AI detects the turns itself (commits queued before the token
+    // arrives are dropped when sent).
+    if (commit && !_isVertex) _commit();
   }
 
   void _commit() {
@@ -1258,26 +1668,51 @@ class AIDebugVoiceSession {
     _enqueue(null);
   }
 
-  void _enqueue(Uint8List? item) {
+  void _enqueue(Uint8List? pcm, {bool speaking = false}) {
     final socket = _socket;
     if (_connected && socket != null) {
-      socket.send(_encode(item));
+      _send(socket, pcm, speaking: speaking);
       return;
     }
-    _queue.add(item);
+    _queue.add((pcm: pcm, speaking: speaking));
     while (_queue.length > AIDebugVoiceProtocol.maxPendingChunks) {
-      if (_queue.removeAt(0) == null) {
+      if (_queue.removeAt(0).pcm == null) {
         _awaitingCommits = math.max(0, _awaitingCommits - 1);
       }
     }
   }
 
-  String _encode(Uint8List? item) {
-    if (item == null) return jsonEncode(AIDebugVoiceProtocol.commitMessage);
+  /// Sends a chunk ([pcm]) or a commit (`null`) in the protocol of the token.
+  void _send(
+    AIDebugVoiceSocket socket,
+    Uint8List? pcm, {
+    required bool speaking,
+  }) {
     final rate = _token?.sampleRate ?? _captureRate;
-    return jsonEncode(
-      AIDebugVoiceProtocol.buildAppendMessage(
-        AIDebugVoiceProtocol.resamplePcm16(item, _captureRate, rate),
+    if (_isVertex) {
+      if (pcm == null) return;
+      for (final chunk in _skipper.push(pcm, speaking: speaking)) {
+        _vertexAudioSent = true;
+        socket.send(
+          jsonEncode(
+            AIDebugVoiceProtocol.buildVertexAudioMessage(
+              AIDebugVoiceProtocol.resamplePcm16(chunk, _captureRate, rate),
+              sampleRate: rate,
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    if (pcm == null) {
+      socket.send(jsonEncode(AIDebugVoiceProtocol.commitMessage));
+      return;
+    }
+    socket.send(
+      jsonEncode(
+        AIDebugVoiceProtocol.buildAppendMessage(
+          AIDebugVoiceProtocol.resamplePcm16(pcm, _captureRate, rate),
+        ),
       ),
     );
   }
@@ -1286,7 +1721,8 @@ class AIDebugVoiceSession {
     final socket = _socket;
     if (!_connected || socket == null) return;
     while (_queue.isNotEmpty) {
-      socket.send(_encode(_queue.removeAt(0)));
+      final item = _queue.removeAt(0);
+      _send(socket, item.pcm, speaking: item.speaking);
     }
   }
 
@@ -1295,6 +1731,14 @@ class AIDebugVoiceSession {
     _finalSent = true;
     _flushQueue();
     _stopTimer?.cancel();
+    if (_isVertex) {
+      // Nothing was sent: no text will come.
+      if (!_vertexAudioSent) return _teardown();
+      // Vertex AI answers the end of the audio with the final text.
+      _socket?.send(jsonEncode(AIDebugVoiceProtocol.vertexAudioEndMessage));
+      _stopTimer = Timer(AIDebugVoiceProtocol.stopTimeout, _teardown);
+      return;
+    }
     _stopTimer = Timer(AIDebugVoiceProtocol.stopTimeout, _teardown);
     _closeIfSettled();
   }
@@ -1345,6 +1789,8 @@ class AIDebugVoiceSession {
 
   void _onMessage(Object? raw) {
     if (_closed) return;
+    final vertex = _vertex;
+    if (vertex != null) return _onVertexMessage(vertex, raw);
     final message = AIDebugVoiceProtocol.parse(raw);
     switch (message.type) {
       case AIDebugVoiceMessageType.delta:
@@ -1370,9 +1816,40 @@ class AIDebugVoiceSession {
           return;
         }
         _fail(AIDebugVoiceException(message.code ?? "error", message.text));
+      case AIDebugVoiceMessageType.interim:
+      case AIDebugVoiceMessageType.transcription:
       case AIDebugVoiceMessageType.other:
         break;
     }
+  }
+
+  void _onVertexMessage(_AIDebugVoiceVertexTranscripts vertex, Object? raw) {
+    final message = AIDebugVoiceProtocol.parseVertex(raw);
+    switch (message.type) {
+      case AIDebugVoiceMessageType.interim:
+        _showVertex(vertex.interim(message.text));
+      case AIDebugVoiceMessageType.transcription:
+        // The audio end went out (directly, or with the queue on connecting).
+        final stopping = _finalSent;
+        final result = vertex.transcription(message.text, stopping: stopping);
+        _showVertex(result);
+        if (stopping && result.committed != null) _teardown();
+      case AIDebugVoiceMessageType.error:
+        _fail(AIDebugVoiceException(message.code ?? "error", message.text));
+      case AIDebugVoiceMessageType.delta:
+      case AIDebugVoiceMessageType.completed:
+      case AIDebugVoiceMessageType.failed:
+      case AIDebugVoiceMessageType.committed:
+      case AIDebugVoiceMessageType.other:
+        break;
+    }
+  }
+
+  void _showVertex(({String? partial, String? committed}) result) {
+    final partial = result.partial;
+    if (partial != null) _onAssembledPartial(partial);
+    final committed = result.committed;
+    if (committed != null) _onAssembledCommitted(committed);
   }
 
   Future<void> _stopAudio() async {
@@ -1388,10 +1865,18 @@ class AIDebugVoiceSession {
     _teardown();
   }
 
-  void _teardown() {
+  /// Ends the session. With [keepText], the Vertex AI text shown so far is
+  /// committed when no final text came (timeout, closed socket, error).
+  void _teardown({bool keepText = true}) {
     if (_closed) return;
     _closed = true;
     _release();
+    final leftover = keepText ? _vertex?.leftover() : null;
+    if (leftover != null) {
+      onCommitted?.call(
+        AIDebugVoiceProtocol.applyReplacements(leftover, _client.replacements),
+      );
+    }
     onPartial?.call("");
     _setState(AIDebugVoiceState.idle);
     final completer = _stopCompleter;

@@ -30,6 +30,12 @@ class _AIDebugIOVoiceSocket implements AIDebugVoiceSocket {
   }
 
   @override
+  int? get closeCode => _socket.closeCode;
+
+  @override
+  String? get closeReason => _socket.closeReason;
+
+  @override
   Future<void> close() async {
     try {
       await _socket

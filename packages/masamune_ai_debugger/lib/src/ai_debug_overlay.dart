@@ -620,7 +620,7 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
   String _voiceErrorMessage(Object error) {
     if (error is AIDebugHttpException) {
       if (error.statusCode == 412 || error.code == "not_configured") {
-        return "音声入力を使うには Samurai の設定 → 音声入力 で OpenAI の API キーを登録してください";
+        return "音声入力を使うには Samurai の設定 → 音声入力 で Vertex AI のサービスアカウントまたは OpenAI の API キーを登録してください";
       }
       return "音声入力を開始できませんでした: ${error.message}";
     }
@@ -628,7 +628,7 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
       return switch (error.code) {
         "permission_denied" => "マイクの使用が許可されていません。端末の設定でマイクを許可してください",
         "unavailable" => "このビルドでは音声入力を使えません: ${error.message}",
-        _ => "音声入力でエラーが起きました: ${error.message}",
+        _ => "音声入力でエラーが起きました: ${error.message}（${error.code}）",
       };
     }
     return "音声入力でエラーが起きました: $error";

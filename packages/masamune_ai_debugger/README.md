@@ -349,19 +349,38 @@ including during concurrent requests. A null value means automatic selection.
 ## Real-time voice input
 
 The instruction field can be dictated with a microphone button. Speech is
-transcribed in real time by OpenAI Realtime transcription
-(`gpt-live-transcribe`); interim text is shown faintly under the field and
+transcribed in real time by the provider selected in SamuraiAI: Google Cloud
+Vertex AI Live (`gemini-3.5-transcribe-live`, the default) or OpenAI Realtime
+transcription (`gpt-live-transcribe`); interim text is shown faintly under the field and
 each committed sentence is inserted at the cursor (a half-width space is added
 only between adjacent ASCII words).
 The button's accessibility label is fixed to `AI debugger voice input`
 (`kAIDebugVoiceInputLabel`), the same as the Whisker implementation.
 
-SamuraiAI issues a single-use key with
+SamuraiAI issues the connection with
 `POST /api/app-debug/runs/{runId}/speech-token` (authenticated with the same
-`x-api-key`), and the app connects to OpenAI directly with the key in the
-WebSocket subprotocols; audio never passes through SamuraiAI. Register the
-OpenAI API key in SamuraiAI under **Settings → Voice input**. Without it, the
-overlay shows where to register it.
+`x-api-key`); its `provider` decides the protocol. Register the Vertex AI
+service account or the OpenAI API key in SamuraiAI under
+**Settings → Voice input**. Without it, the overlay shows where to register it.
+
+### Vertex AI (`provider: "vertex"`)
+
+- The app connects to the `/ws/speech-live` relay of SamuraiAI with the
+  single-use ticket in the URL, and the relay sets up Vertex AI.
+- Audio is sent as 16 kHz mono PCM16 `realtimeInput` messages, only around
+  speech (300 ms before it and up to 2 seconds of silence after it), and
+  `audioStreamEnd` is sent on stop. Vertex AI detects the turns itself.
+- In `SMART` mode the session text is shown as the interim text and committed
+  on stop; in `VERBATIM` mode each turn is committed at once. Sentences that
+  generative recognizers make up from noise (such as video outros) are
+  removed when they stand alone.
+- Errors from the relay (`{"error": {"code", "message"}}`) are shown with
+  their code.
+
+### OpenAI (`provider: "openai"`)
+
+The app connects to OpenAI directly with the single-use key in the WebSocket
+subprotocols; audio never passes through SamuraiAI.
 
 - Audio is captured as 24 kHz mono PCM16 (the rate is taken from the token)
   and sent every 100 ms with `input_audio_buffer.append`. Up to 15 seconds of

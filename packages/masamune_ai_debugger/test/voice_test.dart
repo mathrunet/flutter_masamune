@@ -56,6 +56,12 @@ class _FakeSocket implements AIDebugVoiceSocket {
   bool closed = false;
 
   @override
+  int? closeCode;
+
+  @override
+  String? closeReason;
+
+  @override
   Stream<Object?> get messages => incoming.stream;
 
   @override
@@ -91,7 +97,48 @@ class _FakeSocket implements AIDebugVoiceSocket {
         "type": "input_audio_buffer.committed",
         "item_id": itemId,
       });
+
+  Iterable<Map<String, Object?>> get vertexAudio => sent.where((message) {
+        final input = message["realtimeInput"];
+        return input is Map && input.containsKey("audio");
+      });
+
+  void vertexInterim(String text) => receive({
+        "serverContent": {
+          "interimInputTranscription": {"text": text},
+        },
+      });
+
+  void vertexFinal(String text) => receive({
+        "serverContent": {
+          "inputTranscription": {"text": text},
+        },
+      });
 }
+
+Map<String, Object?> _vertexTokenJson({String mode = "SMART"}) => {
+      "success": true,
+      "provider": "vertex",
+      "url": "wss://samurai.example.test/ws/speech-live?ticket=t_secret",
+      "protocols": <String>[],
+      "modelId": "gemini-3.5-transcribe-live",
+      "sampleRate": 16000,
+      "keytermCount": 0,
+      "skippedKeyterms": <String>[],
+      "client": {
+        "provider": "vertex",
+        "sampleRate": 16000,
+        "transcriptionMode": mode,
+        "autoStopSilenceSec": 0,
+        "commitSilenceMs": 700,
+        "noiseGateDb": null,
+        "languageCode": "ja",
+        "replacements": [
+          {"from": "フラッター", "to": "Flutter"},
+        ],
+      },
+      "expiresAt": "2026-12-08T10:00:00.000Z",
+    };
 
 Map<String, Object?> _tokenJson({
   int sampleRate = 24000,
@@ -211,6 +258,25 @@ void main() {
       );
     });
 
+    test("parses Vertex AI tokens", () {
+      final token = AIDebugSpeechToken.fromJson(_vertexTokenJson());
+      expect(token.provider, AIDebugSpeechProvider.vertex);
+      expect(token.transcriptionMode, AIDebugTranscriptionMode.smart);
+      expect(token.sampleRate, 16000);
+      expect(token.protocols, isEmpty);
+      expect(token.toString(), isNot(contains("t_secret")));
+      final verbatim =
+          AIDebugSpeechToken.fromJson(_vertexTokenJson(mode: "VERBATIM"));
+      expect(verbatim.transcriptionMode, AIDebugTranscriptionMode.verbatim);
+      final noRate = AIDebugSpeechToken.fromJson(
+          const {"provider": "vertex", "url": "wss://x"});
+      expect(noRate.sampleRate, 16000);
+      expect(
+        AIDebugSpeechToken.fromJson(const {"url": "wss://x"}).provider,
+        AIDebugSpeechProvider.openai,
+      );
+    });
+
     test("missing values fall back to the defaults", () {
       final token = AIDebugSpeechToken.fromJson(const {"url": "wss://x"});
       expect(token.protocols, isEmpty);
@@ -307,6 +373,87 @@ void main() {
       );
       expect(AIDebugVoiceProtocol.chunkBytes(24000), 4800);
       expect(AIDebugVoiceProtocol.chunkBytes(16000), 3200);
+    });
+
+    test("Vertex AI messages are built and classified", () {
+      final audio = AIDebugVoiceProtocol.buildVertexAudioMessage(
+        [1, 2, 3, 4],
+        sampleRate: 16000,
+      );
+      expect(audio, {
+        "realtimeInput": {
+          "audio": {
+            "mimeType": "audio/pcm;rate=16000",
+            "data": base64Encode([1, 2, 3, 4]),
+          },
+        },
+      });
+      expect(AIDebugVoiceProtocol.vertexAudioEndMessage, {
+        "realtimeInput": {"audioStreamEnd": true},
+      });
+      AIDebugVoiceMessage parse(Object json) =>
+          AIDebugVoiceProtocol.parseVertex(jsonEncode(json));
+      final interim = parse({
+        "serverContent": {
+          "interimInputTranscription": {"text": "ふら"},
+        },
+      });
+      expect(interim.type, AIDebugVoiceMessageType.interim);
+      expect(interim.text, "ふら");
+      final transcription = parse({
+        "serverContent": {
+          "inputTranscription": {"text": "Flutter"},
+        },
+      });
+      expect(transcription.type, AIDebugVoiceMessageType.transcription);
+      expect(transcription.text, "Flutter");
+      final relay = parse({
+        "error": {"code": "model_or_policy", "message": "check the model"},
+      });
+      expect(relay.type, AIDebugVoiceMessageType.error);
+      expect(relay.code, "model_or_policy");
+      expect(relay.text, "check the model");
+      final numeric = parse({
+        "error": {"code": 403},
+      });
+      expect(numeric.code, "403");
+      expect(numeric.text, isNotEmpty);
+      expect(parse({"setupComplete": {}}).type, AIDebugVoiceMessageType.other);
+      expect(AIDebugVoiceProtocol.parseVertex("not json").type,
+          AIDebugVoiceMessageType.other);
+    });
+
+    test("made-up sentences are removed only when they stand alone", () {
+      expect(
+        AIDebugVoiceProtocol.stripHallucinations("テストです。ご視聴ありがとうございました。"),
+        "テストです。",
+      );
+      expect(
+        AIDebugVoiceProtocol.stripHallucinations("Thank you for watching!"),
+        "",
+      );
+      expect(
+        AIDebugVoiceProtocol.stripHallucinations("ご視聴ありがとうございましたと言う"),
+        "ご視聴ありがとうございましたと言う",
+      );
+    });
+
+    test("silence skipper sends audio only around speech", () {
+      final skipper = AIDebugVoiceSilenceSkipper();
+      Uint8List chunk(int value) => Uint8List.fromList([value]);
+      for (var i = 0; i < 5; i++) {
+        expect(skipper.push(chunk(i), speaking: false), isEmpty);
+      }
+      // 300 ms of pre-roll comes with the first speech.
+      expect(
+        skipper.push(chunk(9), speaking: true).map((pcm) => pcm.first),
+        [2, 3, 4, 9],
+      );
+      // Silence keeps being sent for 2 seconds after speech.
+      for (var i = 0; i < 20; i++) {
+        expect(skipper.push(chunk(0), speaking: false), hasLength(1));
+      }
+      expect(skipper.push(chunk(0), speaking: false), isEmpty);
     });
 
     test("server messages are classified", () {
@@ -850,6 +997,172 @@ void main() {
     });
   });
 
+  group("vertex session", () {
+    late _FakeAudioSource audio;
+    late _FakeSocket socket;
+
+    AIDebugVoiceSession createSession({
+      List<String>? partials,
+      List<String>? committed,
+      List<Object>? errors,
+      String mode = "SMART",
+    }) {
+      return AIDebugVoiceSession(
+        controller:
+            _adapter(paths: [], token: () => _vertexTokenJson(mode: mode))
+                .controller,
+        audioSource: audio,
+        connector: (url, protocols) async {
+          socket.url = url;
+          socket.protocols = protocols;
+          return socket;
+        },
+        onPartial: partials?.add,
+        onCommitted: committed?.add,
+        onError: errors?.add,
+      );
+    }
+
+    setUp(() {
+      audio = _FakeAudioSource();
+      socket = _FakeSocket();
+    });
+
+    test("smart mode shows the session text and commits it on stop", () async {
+      final partials = <String>[];
+      final committed = <String>[];
+      final session = createSession(partials: partials, committed: committed);
+      await session.start();
+      await _settle();
+      expect(socket.url.toString(), contains("/ws/speech-live?ticket="));
+      expect(socket.protocols, isEmpty);
+      // The relay sets up Vertex AI: no session.update.
+      expect(socket.sent, isEmpty);
+
+      // Silence is not sent.
+      audio.chunks100ms(5);
+      await _settle();
+      expect(socket.vertexAudio, isEmpty);
+      // 300 ms of pre-roll and the speech are sent, resampled to 16 kHz.
+      audio.chunks100ms(2, loud: true);
+      await _settle();
+      expect(socket.vertexAudio, hasLength(5));
+      final first = socket.vertexAudio.first["realtimeInput"]! as Map;
+      final payload = first["audio"]! as Map;
+      expect(payload["mimeType"], "audio/pcm;rate=16000");
+      expect(base64Decode(payload["data"]! as String).length, 3200);
+      // Vertex AI detects the turns itself.
+      audio.chunks100ms(8);
+      await _settle();
+      expect(socket.commits, 0);
+
+      socket.vertexInterim("フラッター");
+      await _settle();
+      expect(partials.last, "Flutter");
+      socket.vertexFinal("フラッターの");
+      await _settle();
+      expect(committed, isEmpty);
+      expect(partials.last, "Flutterの");
+      socket.vertexInterim("使い方");
+      await _settle();
+      expect(partials.last, "Flutterの使い方");
+
+      final stopping = session.stop();
+      await _settle();
+      expect(session.state, AIDebugVoiceState.stopping);
+      expect(socket.sent.last, {
+        "realtimeInput": {"audioStreamEnd": true},
+      });
+      socket.vertexFinal("フラッターの使い方");
+      await stopping;
+      expect(committed, ["Flutterの使い方"]);
+      expect(session.state, AIDebugVoiceState.idle);
+      expect(socket.closed, isTrue);
+    });
+
+    test("verbatim mode commits each turn", () async {
+      final committed = <String>[];
+      final session = createSession(committed: committed, mode: "VERBATIM");
+      await session.start();
+      audio.chunks100ms(2, loud: true);
+      await _settle();
+      socket.vertexFinal("一文目");
+      await _settle();
+      socket.vertexFinal("二文目");
+      await _settle();
+      expect(committed, ["一文目", "二文目"]);
+      final stopping = session.stop();
+      await _settle();
+      socket.vertexFinal("");
+      await stopping;
+      expect(committed, ["一文目", "二文目"]);
+      expect(session.state, AIDebugVoiceState.idle);
+    });
+
+    test("the shown text is kept when no final text comes", () async {
+      final committed = <String>[];
+      final session = createSession(committed: committed);
+      await session.start();
+      audio.chunks100ms(2, loud: true);
+      await _settle();
+      socket.vertexInterim("途中の文");
+      await _settle();
+      final stopping = session.stop();
+      await _settle();
+      await socket.incoming.close();
+      await stopping;
+      expect(committed, ["途中の文"]);
+    });
+
+    test("stop without speech finishes at once", () async {
+      final session = createSession();
+      await session.start();
+      audio.chunks100ms(3);
+      await _settle();
+      await session.stop();
+      expect(socket.sent, isEmpty);
+      expect(session.state, AIDebugVoiceState.idle);
+      expect(socket.closed, isTrue);
+    });
+
+    test("relay errors are reported with their code", () async {
+      final errors = <Object>[];
+      final session = createSession(errors: errors);
+      await session.start();
+      socket.receive({
+        "error": {
+          "code": "model_or_policy",
+          "message": "Vertex AI のモデルを確認してください",
+        },
+      });
+      await _settle();
+      expect(
+        errors.single,
+        isA<AIDebugVoiceException>()
+            .having((error) => error.code, "code", "model_or_policy")
+            .having(
+                (error) => error.message, "message", "Vertex AI のモデルを確認してください"),
+      );
+      expect(session.state, AIDebugVoiceState.idle);
+    });
+
+    test("a closed connection reports the close code and reason", () async {
+      final errors = <Object>[];
+      final session = createSession(errors: errors);
+      await session.start();
+      socket
+        ..closeCode = 1008
+        ..closeReason = "policy";
+      await socket.incoming.close();
+      await _settle();
+      expect(
+        (errors.single as AIDebugVoiceException).message,
+        contains("(1008: policy)"),
+      );
+      expect(session.state, AIDebugVoiceState.idle);
+    });
+  });
+
   group("overlay", () {
     Future<AIDebuggerMasamuneAdapter> openPanel(
       WidgetTester tester, {
@@ -947,7 +1260,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(
-        find.textContaining("音声入力 で OpenAI の API キー"),
+        find.textContaining("Vertex AI のサービスアカウントまたは OpenAI の API キー"),
         findsOneWidget,
       );
       expect(find.byIcon(Icons.mic), findsOneWidget);

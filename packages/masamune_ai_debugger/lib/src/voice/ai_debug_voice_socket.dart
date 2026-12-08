@@ -18,6 +18,16 @@ abstract class AIDebugVoiceSocket {
   ///
   /// 接続を閉じます。
   Future<void> close();
+
+  /// Close code sent by the server, or `null` while open or when unknown.
+  ///
+  /// サーバーが送った切断コード。接続中や不明な場合は`null`。
+  int? get closeCode;
+
+  /// Close reason sent by the server, or `null` while open or when unknown.
+  ///
+  /// サーバーが送った切断理由。接続中や不明な場合は`null`。
+  String? get closeReason;
 }
 
 /// Opens an [AIDebugVoiceSocket] for [url] requesting the WebSocket
