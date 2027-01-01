@@ -45,10 +45,10 @@ packages:
     dependency: transitive
     description:
       name: clock
-      sha256: fddb70d9b5277016c77a80201021d40a2247104d9f4aa7bab7157b7e3f05b84b
+      sha256: e51d50bca3217c9a9fa2b41a30e4a38971133f5f9ec7a3d57bae095007f1d28e
       url: "https://pub.dev"
     source: hosted
-    version: "1.1.2"
+    version: "1.1.3"
   code_assets:
     dependency: transitive
     description:
@@ -151,7 +151,7 @@ packages:
     source: hosted
     version: "4.0.1"
   flutter_svg:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: flutter_svg
       sha256: "35882981abcbfb8c15b286f0cd690ff25bac12d95eff3e25ee207f37d4c42e7f"
@@ -235,135 +235,154 @@ packages:
   katana:
     dependency: "direct main"
     description:
-      path: "../katana"
-      relative: true
-    source: path
+      name: katana
+      sha256: "799f2b9fd9a0d139667dd36f2c046910afd247e378224bbd2e3fdf71abdb0d87"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.5.0"
   katana_auth:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_auth"
-      relative: true
-    source: path
+      name: katana_auth
+      sha256: "9766c8afea62094847c6e467447ab3679cc3b2b9759ffc739b47c408e28cc011"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.2.0"
   katana_form:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_form"
-      relative: true
-    source: path
+      name: katana_form
+      sha256: "45f13cd3a2559f7a7969a955913987115cd32c5e1afbadb3555fc1f162159c5c"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.3.0"
   katana_functions:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_functions"
-      relative: true
-    source: path
+      name: katana_functions
+      sha256: "826d0cd45e32549caf9d2dbea7c90f71af4ce9c968848d9c0a722f2832b2d339"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.3.0"
   katana_indicator:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_indicator"
-      relative: true
-    source: path
+      name: katana_indicator
+      sha256: "849f2d4e677006cd5a30d0c3f489dc9d292774238d19bd07530495189a00e078"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.4.1"
   katana_localization:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_localization"
-      relative: true
-    source: path
+      name: katana_localization
+      sha256: "18ec9f4e7aaec71b8203e3e203f5b66d82c66378bd295c12e23f94abc7f5ccc0"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.2.0"
   katana_localization_annotation:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_localization_annotation"
-      relative: true
-    source: path
+      name: katana_localization_annotation
+      sha256: e9d521cb78d9c8edda0591011db3a31609c809637a2d04055e3c029200d902ca
+      url: "https://pub.dev"
+    source: hosted
     version: "3.3.0"
   katana_logger:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_logger"
-      relative: true
-    source: path
+      name: katana_logger
+      sha256: d7d361c8f43cc5d72b0e44cfae36e543a40c0e23ae7acde8f7b42d4b10f4bf39
+      url: "https://pub.dev"
+    source: hosted
     version: "3.4.0"
   katana_model:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_model"
-      relative: true
-    source: path
+      name: katana_model
+      sha256: "48b24cfdb6dbfc44811696d90964423b19021011ec3abfa86a9217c47827eaf7"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.9.0"
   katana_model_local:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_model_local"
-      relative: true
-    source: path
+      name: katana_model_local
+      sha256: "8b285736b9deb38b45ac30e4cffab026cc50d3a3c8c83c1dd1604f0f1d0ff818"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.4.0"
   katana_platform_info:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_platform_info"
-      relative: true
-    source: path
+      name: katana_platform_info
+      sha256: "4a3d75b0d842516be9a8686def89b7994c67bb78339270a92d9565c2622b398e"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.3.0"
   katana_router:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_router"
-      relative: true
-    source: path
+      name: katana_router
+      sha256: "818318cbbdbd62e9661e2a0257bb4a8cbc8bad0d0656b77b1c917958f426b2c3"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.4.0"
   katana_router_annotation:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_router_annotation"
-      relative: true
-    source: path
+      name: katana_router_annotation
+      sha256: "712232b572ede54cae12d0fd222d6c30ec65a4527a2166e95ac9f26cd1872d9a"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.2.0"
   katana_scoped:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_scoped"
-      relative: true
-    source: path
+      name: katana_scoped
+      sha256: "7d76d82d714b18f635e89095836b1fe47c01391940b11ee64eef5c6bf1fb2336"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.2.0"
   katana_shorten:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_shorten"
-      relative: true
-    source: path
+      name: katana_shorten
+      sha256: "41d9c21b32f72b44ab39f835671cee2d3ca0d4d89306ba8f81ef3aa0471413d5"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.2.0"
   katana_storage:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_storage"
-      relative: true
-    source: path
+      name: katana_storage
+      sha256: d080837aaeab95915919f1144ea8ba88141e3106838c27df7ee6c6ce4a623ab3
+      url: "https://pub.dev"
+    source: hosted
     version: "3.2.0"
   katana_theme:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_theme"
-      relative: true
-    source: path
+      name: katana_theme
+      sha256: "49f04d61cbff1717659aa1a46853659db81b81ede110cd8b0117272c5bae921b"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.5.0"
   katana_theme_annotation:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_theme_annotation"
-      relative: true
-    source: path
+      name: katana_theme_annotation
+      sha256: fd18d00583e27f878c41ecfe26678bacc319bccdafe19c3e9f57e05f4b3528c6
+      url: "https://pub.dev"
+    source: hosted
     version: "3.2.0"
   katana_ui:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../katana_ui"
-      relative: true
-    source: path
+      name: katana_ui
+      sha256: bb290c7e646e7389211fb0a51aa08e31dbb3df278c4c7e1a1cf560993657ae08
+      url: "https://pub.dev"
+    source: hosted
     version: "3.5.0"
   leak_tracker:
     dependency: transitive
@@ -397,6 +416,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.1.0"
+  listen:
+    dependency: transitive
+    description:
+      name: listen
+      sha256: "47501a08016a43fcad79252439d723f50f14f88fa7bfd8a177e0a417e5c9e1f2"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.1"
   logging:
     dependency: transitive
     description:
@@ -405,19 +432,29 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.3.0"
+  lucide_icons_flutter:
+    dependency: "direct main"
+    description:
+      name: lucide_icons_flutter
+      sha256: "2e334dc01ad910044085cdb9a1b63ca0ef03123cad66aa74a62e28b24ab2c1d2"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.0.5"
   masamune:
     dependency: "direct main"
     description:
-      path: "../masamune"
-      relative: true
-    source: path
+      name: masamune
+      sha256: a3e5c7b9b24d220e96177452bf0f8ac1002f7b68dcfae0910bd40130555dddb0
+      url: "https://pub.dev"
+    source: hosted
     version: "3.6.2"
   masamune_annotation:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../masamune_annotation"
-      relative: true
-    source: path
+      name: masamune_annotation
+      sha256: "316fbd7729e7ccd18bc0a8bb6bef5f1cbb43d231e89226ed412de37207ca4fc5"
+      url: "https://pub.dev"
+    source: hosted
     version: "3.2.0"
   matcher:
     dependency: transitive
@@ -700,10 +737,10 @@ packages:
     dependency: transitive
     description:
       name: stack_trace
-      sha256: "8b27215b45d22309b5cddda1aa2b19bdfec9df0e765f2de506401c071d38d1b1"
+      sha256: "277654b3034d17ac6f9f1cb5595db011b1d5d41e8806866db28e0abaa101c490"
       url: "https://pub.dev"
     source: hosted
-    version: "1.12.1"
+    version: "1.12.2"
   stream_channel:
     dependency: transitive
     description:
@@ -732,10 +769,10 @@ packages:
     dependency: transitive
     description:
       name: test_api
-      sha256: "2a122cbe059f8b610d3a5415f42e255b6c17b1f21eee1d960f31080237fb4f11"
+      sha256: "0a10344e901e5b2e63819567951cb6a06673ed6b84f40462188ff5a0c41f371f"
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.12"
+    version: "0.7.14"
   typed_data:
     dependency: transitive
     description:
@@ -841,5 +878,5 @@ packages:
     source: hosted
     version: "3.1.3"
 sdks:
-  dart: ">=3.12.0 <4.0.0"
+  dart: ">=3.13.0-0 <4.0.0"
   flutter: ">=3.44.0"

@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:lucide_icons_flutter/lucide_icons.dart";
 import "package:masamune_ai_debugger/masamune_ai_debugger.dart";
 
 void main() {
@@ -35,7 +36,7 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.auto_awesome));
+      await tester.tap(find.byIcon(LucideIcons.sparkles));
       await tester.pump();
       expect(tester.takeException(), isNull);
       await tester.tap(find.bySemanticsLabel("AIデバッガーカメラ管理"));

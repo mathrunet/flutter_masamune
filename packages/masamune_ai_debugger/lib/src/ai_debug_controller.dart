@@ -301,6 +301,15 @@ class AIDebugController {
     _incidentSessionCreated?.call(kind, sessionId);
   }
 
+  String? _projectName;
+
+  /// Name of the project the sessions are created in, once the default
+  /// SamuraiAI registration has succeeded.
+  ///
+  /// セッションの作成先プロジェクト名。既定のSamuraiAIへの実行登録に成功すると
+  /// 設定されます。
+  String? get projectName => _projectName;
+
   /// Registers the current run with the configured backend.
   ///
   /// 現在の実行を設定済みのバックエンドへ登録します。

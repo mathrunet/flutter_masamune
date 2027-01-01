@@ -318,9 +318,19 @@ final aiDebugger = AIDebuggerMasamuneAdapter(
 上限が適用されます。独自AI providerの既存callbackシグネチャは変わらず、callback内では
 `controller.currentContext`から、その送信に対応するスナップショットを参照できます。
 
+## Panel
+
+The panel follows the design of the AI debugger of SamuraiAI: the project of the run (read
+from the default SamuraiAI registration), the provider selector, the instruction input, the
+attached screenshots and a bottom bar with the screenshot and voice buttons, the request type,
+the permission mode, the model and the send button. The request type button cycles through
+"不具合修正" (sent as is), "要件修正" (prepends `/dev:kiwame:edit`) and "基準改善" (prepends
+`/dev:kiwame:improve`).
+
 ## Execution provider selection
 
-Configure string candidates to add a provider selector to the settings dialog:
+Configure string candidates for the provider selector of the panel and the settings
+dialog:
 
 ```dart
 final aiDebugger = AIDebuggerMasamuneAdapter(

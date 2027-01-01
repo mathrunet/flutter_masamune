@@ -4,6 +4,7 @@ import "dart:typed_data";
 
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:lucide_icons_flutter/lucide_icons.dart";
 import "package:masamune_ai_debugger/masamune_ai_debugger.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
@@ -1187,7 +1188,7 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.auto_awesome));
+      await tester.tap(find.byIcon(LucideIcons.sparkles));
       await tester.pump();
       return adapter;
     }
@@ -1195,9 +1196,9 @@ void main() {
     testWidgets("the voice button is absent unless compiled in",
         (tester) async {
       final adapter = await openPanel(tester);
-      expect(find.text("AI Debugger"), findsOneWidget);
+      expect(find.text("AIデバッガー"), findsOneWidget);
       expect(find.bySemanticsLabel(kAIDebugVoiceInputLabel), findsNothing);
-      expect(find.byIcon(Icons.mic), findsNothing);
+      expect(find.byIcon(LucideIcons.mic), findsNothing);
       await adapter.controller.end();
     }, skip: kAIDebugVoiceEnabled);
 
@@ -1215,10 +1216,10 @@ void main() {
       await tester.enterText(find.byType(TextField), "画面のbug");
       final field = tester.widget<TextField>(find.byType(TextField));
       field.controller!.selection = const TextSelection.collapsed(offset: 3);
-      await tester.tap(find.byIcon(Icons.mic));
+      await tester.tap(find.byIcon(LucideIcons.mic));
       await tester.pump();
       await tester.pump();
-      expect(find.byIcon(Icons.stop_circle), findsOneWidget);
+      expect(find.byIcon(LucideIcons.circleStop), findsOneWidget);
 
       socket
         ..committed("i1")
@@ -1233,12 +1234,12 @@ void main() {
       expect(find.text("Riverpod"), findsNothing);
 
       // Nothing was said after the last turn, so stopping finishes at once.
-      await tester.tap(find.byIcon(Icons.stop_circle));
+      await tester.tap(find.byIcon(LucideIcons.circleStop));
       await tester.pump(const Duration(milliseconds: 10));
       await tester.pump(const Duration(milliseconds: 10));
       expect(socket.commits, 0);
       await tester.pump();
-      expect(find.byIcon(Icons.mic), findsOneWidget);
+      expect(find.byIcon(LucideIcons.mic), findsOneWidget);
       expect(socket.closed, isTrue);
       await adapter.controller.end();
     }, skip: !kAIDebugVoiceEnabled);
@@ -1256,14 +1257,14 @@ void main() {
           code: "not_configured",
         ),
       );
-      await tester.tap(find.byIcon(Icons.mic));
+      await tester.tap(find.byIcon(LucideIcons.mic));
       await tester.pump();
       await tester.pump();
       expect(
         find.textContaining("Vertex AI のサービスアカウントまたは OpenAI の API キー"),
         findsOneWidget,
       );
-      expect(find.byIcon(Icons.mic), findsOneWidget);
+      expect(find.byIcon(LucideIcons.mic), findsOneWidget);
       await adapter.controller.end();
     }, skip: !kAIDebugVoiceEnabled);
   });

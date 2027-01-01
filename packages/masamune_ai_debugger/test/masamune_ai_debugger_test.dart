@@ -4,6 +4,7 @@ import "dart:typed_data";
 
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:lucide_icons_flutter/lucide_icons.dart";
 import "package:masamune/masamune.dart";
 import "package:masamune_ai_debugger/masamune_ai_debugger.dart";
 import "package:shared_preferences/shared_preferences.dart";
@@ -174,21 +175,21 @@ void main() {
               const MaterialApp(home: SizedBox()),
             )));
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.tap(find.byIcon(LucideIcons.sparkles));
     await tester.pump();
     Future<void> open() async {
-      await tester.tap(find.byIcon(Icons.settings));
+      await tester.tap(find.byIcon(LucideIcons.settings));
       await tester.pump();
     }
 
     await open();
     expect(find.text("プロバイダー"), findsOneWidget);
-    await tester.tap(find.widgetWithText(ChoiceChip, "claude"));
+    await tester.tap(find.widgetWithText(ChoiceChip, "Claude"));
     await tester.tap(find.text("キャンセル"));
     await tester.pump();
     expect(adapter.controller.settings.provider, "codex");
     await open();
-    await tester.tap(find.widgetWithText(ChoiceChip, "gemini"));
+    await tester.tap(find.widgetWithText(ChoiceChip, "Gemini"));
     await tester.tap(find.widgetWithText(FilledButton, "保存"));
     await tester.pumpAndSettle();
     expect(adapter.controller.settings.provider, "gemini");
@@ -1176,28 +1177,28 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.byIcon(Icons.auto_awesome), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.auto_awesome));
+    expect(find.byIcon(LucideIcons.sparkles), findsOneWidget);
+    await tester.tap(find.byIcon(LucideIcons.sparkles));
     await tester.pump();
-    expect(find.text("AI Debugger"), findsOneWidget);
-    expect(find.byIcon(Icons.screenshot_monitor), findsOneWidget);
-    expect(find.byIcon(Icons.settings), findsOneWidget);
+    expect(find.text("AIデバッガー"), findsOneWidget);
+    expect(find.byIcon(LucideIcons.camera), findsOneWidget);
+    expect(find.byIcon(LucideIcons.settings), findsOneWidget);
     expect(find.bySemanticsLabel("不具合修正"), findsOneWidget);
-    expect(find.byIcon(Icons.bug_report), findsOneWidget);
+    expect(find.byIcon(LucideIcons.bug), findsOneWidget);
     expect(find.bySemanticsLabel("Mode bypassPermissions"), findsOneWidget);
     expect(find.bySemanticsLabel("Model Sol"), findsOneWidget);
-    expect(find.byIcon(Icons.send), findsOneWidget);
+    expect(find.byIcon(LucideIcons.send), findsOneWidget);
     final textField = tester.widget<TextField>(find.byType(TextField));
     expect(textField.textAlignVertical, TextAlignVertical.top);
     expect(textField.style?.fontSize, 14);
     expect(
       tester.getSize(find.byType(TextField)).height,
-      greaterThanOrEqualTo(160),
+      greaterThanOrEqualTo(130),
     );
 
-    await tester.drag(find.text("AI Debugger"), const Offset(2000, 2000));
+    await tester.drag(find.text("AIデバッガー"), const Offset(2000, 2000));
     await tester.pump();
-    final panel = tester.getRect(find.text("AI Debugger"));
+    final panel = tester.getRect(find.text("AIデバッガー"));
     expect(panel.right, lessThanOrEqualTo(800));
     expect(panel.bottom, lessThanOrEqualTo(600));
   });
@@ -1216,12 +1217,12 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.tap(find.byIcon(LucideIcons.sparkles));
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.settings));
+    await tester.tap(find.byIcon(LucideIcons.settings));
     await tester.pump();
 
-    expect(find.text("AI Debugger設定"), findsOneWidget);
+    expect(find.text("AIデバッガー設定"), findsOneWidget);
     expect(find.text("エラー時"), findsOneWidget);
     expect(find.text("計測超過時"), findsOneWidget);
     await tester.tap(find.widgetWithText(ChoiceChip, "Sol").first);
@@ -1267,20 +1268,91 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.tap(find.byIcon(LucideIcons.sparkles));
     await tester.pump();
     await tester.enterText(find.byType(TextField), "調査してください");
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(LucideIcons.send));
     await tester.pumpAndSettle();
 
-    expect(find.text("AI Debugger"), findsNothing);
-    expect(find.byIcon(Icons.auto_awesome), findsOneWidget);
+    expect(find.text("AIデバッガー"), findsNothing);
+    expect(find.byIcon(LucideIcons.sparkles), findsOneWidget);
     final request = requests.singleWhere(
       (request) => request.key.endsWith("/request"),
     );
     expect(request.value["instruction"], "調査してください");
     final context = request.value["context"] as Map<String, Object?>;
     expect(context["widgetTree"], contains("ColoredBox"));
+    await adapter.controller.end();
+  });
+
+  testWidgets("panel selects the AI and shows the project of the run",
+      (tester) async {
+    final requests = <MapEntry<String, Map<String, Object?>>>[];
+    final adapter = AIDebuggerMasamuneAdapter(
+      projectId: "Users-example-selectors",
+      endpoint: "https://ai-debugger.example.test",
+      apiKey: "test-key",
+      post: (url, headers, body) async {
+        requests.add(MapEntry(Uri.parse(url).path, body));
+        return {
+          "success": true,
+          "project": {"name": "example-project"},
+        };
+      },
+    );
+    await tester.pumpWidget(Builder(
+        builder: (context) => adapter.onBuildApp(
+              context,
+              const MaterialApp(home: SizedBox()),
+            )));
+    await tester.pump();
+    await tester.tap(find.byIcon(LucideIcons.sparkles));
+    await tester.pumpAndSettle();
+
+    expect(find.text("example-project"), findsOneWidget);
+    expect(find.bySemanticsLabel("プロジェクト example-project"), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel("AIの選択 自動"));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel("AI Claude"));
+    await tester.pumpAndSettle();
+    expect(adapter.controller.settings.provider, "claude");
+    expect(find.bySemanticsLabel("AIの選択 Claude"), findsOneWidget);
+    expect(find.bySemanticsLabel("AI Claude"), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await adapter.controller.end();
+  });
+
+  testWidgets("workflow improvement send prepends the kiwame improve command",
+      (tester) async {
+    final instructions = <Object?>[];
+    final adapter = AIDebuggerMasamuneAdapter(
+      projectId: "Users-example-improve",
+      endpoint: "https://ai-debugger.example.test",
+      apiKey: "test-key",
+      post: (url, headers, body) async {
+        if (url.endsWith("/request")) instructions.add(body["instruction"]);
+        return {"success": true};
+      },
+    );
+    await tester.pumpWidget(Builder(
+        builder: (context) => adapter.onBuildApp(
+              context,
+              const MaterialApp(home: SizedBox()),
+            )));
+    await tester.pump();
+    await tester.tap(find.byIcon(LucideIcons.sparkles));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel("不具合修正"));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel("要件修正"));
+    await tester.pump();
+    expect(find.bySemanticsLabel("基準改善"), findsOneWidget);
+    await tester.enterText(find.byType(TextField), "基準を直してください");
+    await tester.tap(find.byIcon(LucideIcons.send));
+    await tester.pumpAndSettle();
+
+    expect(instructions, ["/dev:kiwame:improve\n\n基準を直してください"]);
+    await tester.pumpWidget(const SizedBox());
     await adapter.controller.end();
   });
 
@@ -1397,16 +1469,16 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.tap(find.byIcon(LucideIcons.sparkles));
     await tester.pump();
     await tester.tap(find.bySemanticsLabel("不具合修正"));
     await tester.pump();
 
     expect(find.bySemanticsLabel("要件修正"), findsOneWidget);
-    expect(find.byIcon(Icons.edit_note), findsOneWidget);
+    expect(find.byIcon(LucideIcons.notebookPen), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), "要件を変更してください");
-    await tester.tap(find.byIcon(Icons.send));
+    await tester.tap(find.byIcon(LucideIcons.send));
     await tester.pumpAndSettle();
 
     final request = requests.singleWhere(
@@ -1520,7 +1592,7 @@ void main() {
     expect(receivedEmail, "admin@example.com");
     expect(receivedPassword, "adminPass");
     expect(loggedIn, isTrue);
-    expect(find.text("AI Debugger"), findsOneWidget);
+    expect(find.text("AIデバッガー"), findsOneWidget);
     await adapter.controller.end();
   });
 
@@ -1702,7 +1774,7 @@ void main() {
     expect(receivedEmail, "debug@example.com");
     expect(receivedPassword, "password123");
     expect(loggedIn, isTrue);
-    expect(find.text("AI Debugger"), findsOneWidget);
+    expect(find.text("AIデバッガー"), findsOneWidget);
 
     await tester.tap(find.bySemanticsLabel("AIデバッガー認証"));
     await tester.pump();
@@ -1745,7 +1817,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.widgetWithText(OutlinedButton, "匿名ログイン"),
+      find.widgetWithText(FilledButton, "匿名ログイン"),
       findsOneWidget,
     );
 
@@ -1754,7 +1826,7 @@ void main() {
 
     expect(calls, 1);
     expect(loggedIn, isTrue);
-    expect(find.text("AI Debugger"), findsOneWidget);
+    expect(find.text("AIデバッガー"), findsOneWidget);
     await adapter.controller.end();
   });
 
@@ -1823,7 +1895,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.tap(find.byIcon(LucideIcons.sparkles));
     await tester.pump();
     await tester.tap(find.bySemanticsLabel("AIデバッガー認証"));
     await tester.pump();
@@ -1867,7 +1939,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.tap(find.byIcon(LucideIcons.sparkles));
     await tester.pump();
 
     expect(find.bySemanticsLabel("AIデバッガー課金管理"), findsOneWidget);
@@ -1926,7 +1998,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.tap(find.byIcon(LucideIcons.sparkles));
     await tester.pump();
 
     expect(find.bySemanticsLabel("AIデバッガーカメラ管理"), findsOneWidget);
@@ -1982,7 +2054,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.tap(find.byIcon(LucideIcons.sparkles));
     await tester.pump();
     await tester.tap(find.bySemanticsLabel("AIデバッガーカメラ管理"));
     await tester.pump();
@@ -2018,7 +2090,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.tap(find.byIcon(LucideIcons.sparkles));
     await tester.pump();
     await tester.tap(find.bySemanticsLabel("AIデバッガーカメラ管理"));
     await tester.pump();
@@ -2045,7 +2117,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.tap(find.byIcon(LucideIcons.sparkles));
     await tester.pump();
     await tester.tap(find.bySemanticsLabel("AIデバッガーカメラ管理"));
     await tester.pump();
@@ -2083,7 +2155,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.tap(find.byIcon(LucideIcons.sparkles));
     await tester.pump();
 
     expect(find.bySemanticsLabel("AIデバッガー認証"), findsOneWidget);
@@ -2110,7 +2182,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.auto_awesome));
+    await tester.tap(find.byIcon(LucideIcons.sparkles));
     await tester.pump();
     await tester.tap(find.bySemanticsLabel("AIデバッガー認証"));
     await tester.pump();
@@ -2169,13 +2241,13 @@ void main() {
     );
     await tester.pump();
 
-    await tester.longPress(find.byIcon(Icons.auto_awesome));
+    await tester.longPress(find.byIcon(LucideIcons.sparkles));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text("AI Debugger"), findsOneWidget);
+    expect(find.text("AIデバッガー"), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
   });
 }
