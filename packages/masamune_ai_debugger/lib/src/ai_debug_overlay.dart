@@ -8,6 +8,7 @@ final _authBootId =
 enum _AIDebugRequestType {
   bugFix,
   requirementsEdit,
+  workflowImprove,
 }
 
 enum _AIDebugPanelView {
@@ -82,6 +83,8 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
   bool _settingsOpen = false;
   bool _loggedIn = false;
   bool _loginStateKnown = false;
+  bool _projectLoading = false;
+  bool _providerListOpen = false;
   _AIDebugPanelView _panelView = _AIDebugPanelView.prompt;
   _AIDebugRequestType _requestType = _AIDebugRequestType.bugFix;
   List<AIDebugPurchaseProduct> _purchaseProducts = const [];
@@ -504,12 +507,29 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
       captureError = error;
     }
     if (!mounted) return;
-    setState(() {
-      _expanded = true;
-      if (captureError != null) {
-        _status = "Screenshot failed: $captureError";
-      }
-    });
+    _expand();
+    if (captureError != null) {
+      setState(() => _status = "Screenshot failed: $captureError");
+    }
+  }
+
+  void _expand() {
+    setState(() => _expanded = true);
+    unawaited(_loadProject());
+  }
+
+  /// Shows the project of the run, registering the run when that has not
+  /// succeeded yet.
+  Future<void> _loadProject() async {
+    if (widget.controller.projectName != null || _projectLoading) return;
+    setState(() => _projectLoading = true);
+    try {
+      await widget.controller.register();
+    } catch (error) {
+      debugPrint("AI Debugger project is unknown: $error");
+    } finally {
+      if (mounted) setState(() => _projectLoading = false);
+    }
   }
 
   Future<void> _send() async {
@@ -643,26 +663,34 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
       button: true,
       toggled: _voiceActive,
       excludeSemantics: true,
-      child: IconButton(
-        visualDensity: VisualDensity.compact,
-        tooltip: recording ? "音声入力を停止" : "音声入力",
-        onPressed: _sending ? null : () => unawaited(_toggleVoice()),
-        icon: busy
-            ? const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : Icon(
-                recording ? Icons.stop_circle : Icons.mic,
-                color: recording ? Colors.redAccent : null,
-              ),
+      onTap: _sending ? null : () => unawaited(_toggleVoice()),
+      child: Tooltip(
+        message: recording ? "音声入力を停止" : "音声入力",
+        child: _ControlButton(
+          color: recording ? _redTone.fill.withValues(alpha: 0.2) : _toolColor,
+          borderColor: recording ? _redTone.border : _frameColor,
+          onPressed: _sending ? null : () => unawaited(_toggleVoice()),
+          child: busy
+              ? const SizedBox.square(
+                  dimension: _iconSize,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Icon(
+                  recording ? LucideIcons.circleStop : LucideIcons.mic,
+                  color: recording ? _redTone.icon : _toolIconColor,
+                ),
+        ),
       ),
     );
   }
 
   String _buildInstruction(String text) {
-    if (_requestType == _AIDebugRequestType.bugFix) return text;
-    const command = "/dev:kiwame:edit";
+    final command = switch (_requestType) {
+      _AIDebugRequestType.bugFix => null,
+      _AIDebugRequestType.requirementsEdit => "/dev:kiwame:edit",
+      _AIDebugRequestType.workflowImprove => "/dev:kiwame:improve",
+    };
+    if (command == null) return text;
     final firstCommand = RegExp(r"^/\S+").firstMatch(text)?.group(0);
     if (firstCommand == command) return text;
     return "$command\n\n$text";
@@ -686,9 +714,8 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
   }
 
   void _cycleRequestType() => setState(() {
-        _requestType = _requestType == _AIDebugRequestType.bugFix
-            ? _AIDebugRequestType.requirementsEdit
-            : _AIDebugRequestType.bugFix;
+        const values = _AIDebugRequestType.values;
+        _requestType = values[(_requestType.index + 1) % values.length];
       });
 
   void _cycleManualModel() {
@@ -743,18 +770,18 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
     await _persistSettings(settings);
   }
 
-  MaterialColor _modelColor(AIDebugModel model) => switch (model) {
-        AIDebugModel.astra => Colors.red,
-        AIDebugModel.sol => Colors.purple,
-        AIDebugModel.terra => Colors.orange,
-        AIDebugModel.luna => Colors.green,
+  _Tone _modelTone(AIDebugModel model) => switch (model) {
+        AIDebugModel.astra => _redTone,
+        AIDebugModel.sol => _purpleTone,
+        AIDebugModel.terra => _orangeTone,
+        AIDebugModel.luna => _emeraldTone,
       };
 
   IconData _modelIcon(AIDebugModel model) => switch (model) {
-        AIDebugModel.astra => Icons.workspace_premium,
-        AIDebugModel.sol => Icons.star,
-        AIDebugModel.terra => Icons.bolt,
-        AIDebugModel.luna => Icons.air,
+        AIDebugModel.astra => LucideIcons.crown,
+        AIDebugModel.sol => LucideIcons.star,
+        AIDebugModel.terra => LucideIcons.zap,
+        AIDebugModel.luna => LucideIcons.wind,
       };
 
   String _modelLabel(AIDebugModel model) => switch (model) {
@@ -764,24 +791,49 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
         AIDebugModel.luna => "Luna",
       };
 
-  MaterialColor _modeColor(AIDebugPermissionMode mode) =>
-      mode == AIDebugPermissionMode.plan ? Colors.blue : Colors.orange;
+  _Tone _modeTone(AIDebugPermissionMode mode) =>
+      mode == AIDebugPermissionMode.plan ? _blueTone : _orangeTone;
 
   IconData _modeIcon(AIDebugPermissionMode mode) =>
-      mode == AIDebugPermissionMode.plan ? Icons.assignment : Icons.bolt;
+      mode == AIDebugPermissionMode.plan
+          ? LucideIcons.clipboardList
+          : LucideIcons.zap;
 
   String _modeLabel(AIDebugPermissionMode mode) =>
       mode == AIDebugPermissionMode.plan ? "Plan" : "bypassPermissions";
 
-  MaterialColor get _requestTypeColor =>
-      _requestType == _AIDebugRequestType.bugFix ? Colors.red : Colors.teal;
+  _Tone get _requestTypeTone => switch (_requestType) {
+        _AIDebugRequestType.bugFix => _redTone,
+        _AIDebugRequestType.requirementsEdit => _tealTone,
+        _AIDebugRequestType.workflowImprove => _purpleTone,
+      };
 
-  IconData get _requestTypeIcon => _requestType == _AIDebugRequestType.bugFix
-      ? Icons.bug_report
-      : Icons.edit_note;
+  IconData get _requestTypeIcon => switch (_requestType) {
+        _AIDebugRequestType.bugFix => LucideIcons.bug,
+        _AIDebugRequestType.requirementsEdit => LucideIcons.notebookPen,
+        _AIDebugRequestType.workflowImprove => LucideIcons.ruler,
+      };
 
-  String get _requestTypeLabel =>
-      _requestType == _AIDebugRequestType.bugFix ? "不具合修正" : "要件修正";
+  String get _requestTypeLabel => switch (_requestType) {
+        _AIDebugRequestType.bugFix => "不具合修正",
+        _AIDebugRequestType.requirementsEdit => "要件修正",
+        _AIDebugRequestType.workflowImprove => "基準改善",
+      };
+
+  Size _panelSize(Size area, EdgeInsets safe) {
+    final width = math.max(160.0, area.width - safe.horizontal - 16);
+    var height = _panelHeight;
+    if (_hasAuthentication || _hasPurchase || _hasCamera) {
+      height += _toolsHeight;
+    }
+    if (_screenshots.isNotEmpty) height += _attachmentsHeight;
+    if (_status != null) height += _messageHeight;
+    final room = area.height - safe.vertical - 16;
+    return Size(
+      math.min(_panelMaxWidth, width),
+      math.min(height, math.max(240.0, room)),
+    );
+  }
 
   Offset _clamp(Offset value, Size area, Size item, EdgeInsets safe) => Offset(
         value.dx
@@ -809,17 +861,13 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
           LayoutBuilder(builder: (context, constraints) {
             final area = constraints.biggest;
             final safe = MediaQueryData.fromView(View.of(context)).padding;
-            final availableWidth =
-                math.max(160.0, area.width - safe.horizontal - 16);
-            final panelWidth = math.min(360.0, availableWidth);
-            final itemSize =
-                _expanded ? Size(panelWidth, 360) : const Size(52, 52);
-            final position = _clamp(_position, area, itemSize, safe);
-            if (position != _position) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) setState(() => _position = position);
-              });
-            }
+            final itemSize = _expanded
+                ? _panelSize(area, safe)
+                : const Size(_toggleSize, _toggleSize);
+            // Opening the panel near an edge does not change [_position], so
+            // the button returns to its place.
+            final margin = _expanded ? safe + const EdgeInsets.all(8) : safe;
+            final position = _clamp(_position, area, itemSize, margin);
             // The overlay uses fixed-size panels, so it must not inherit the
             // host app's text scaling (e.g. iOS accessibility text sizes),
             // which would overflow the panel contents.
@@ -830,7 +878,7 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
               child: Directionality(
                 textDirection: TextDirection.ltr,
                 child: Theme(
-                  data: ThemeData.dark(),
+                  data: _aiDebugTheme,
                   child: Stack(children: [
                     if (_incidentNotification != null)
                       _buildIncidentNotification(safe),
@@ -840,12 +888,10 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
                       width: itemSize.width,
                       height: itemSize.height,
                       child: GestureDetector(
-                        onTap: _expanded
-                            ? null
-                            : () => setState(() => _expanded = true),
+                        onTap: _expanded ? null : _expand,
                         onPanUpdate: (details) => setState(() {
                           _position = _clamp(
-                              _position + details.delta, area, itemSize, safe);
+                              position + details.delta, area, itemSize, margin);
                         }),
                         onLongPress: _expanded ? null : _captureAndOpen,
                         child: _expanded ? _buildPanel() : _buildToggle(),
@@ -926,11 +972,13 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
         identifier: "ai_debugger_open",
         label: "AI Debuggerを開く",
         button: true,
-        child: Material(
-          color: Colors.black.withValues(alpha: 0.55),
-          shape: const CircleBorder(),
-          elevation: 8,
-          child: const Icon(Icons.auto_awesome, color: Colors.white70),
+        child: const Opacity(
+          opacity: 0.7,
+          child: Material(
+            color: _cardColor,
+            shape: CircleBorder(side: BorderSide(color: _lineColor)),
+            child: Icon(LucideIcons.sparkles, size: 24, color: _subTextColor),
+          ),
         ),
       );
 
@@ -946,9 +994,8 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
                 liveRegion: true,
                 label: _incidentNotification,
                 child: Material(
-                  color: const Color(0xF02A2A2A),
-                  borderRadius: BorderRadius.circular(12),
-                  elevation: 12,
+                  color: _cardColor,
+                  shape: _framed(_lineColor, 12),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -958,18 +1005,18 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(
-                          Icons.auto_awesome,
-                          color: Colors.lightGreenAccent,
-                          size: 20,
+                          LucideIcons.sparkles,
+                          color: _primaryColor,
+                          size: 18,
                         ),
                         const SizedBox(width: 10),
                         Flexible(
                           child: Text(
                             _incidentNotification!,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: _textColor,
                               fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
                         ),
@@ -991,246 +1038,574 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
             : null,
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: ThemeData.dark(),
+          theme: _aiDebugTheme,
           home: Material(
-            color: const Color(0xE6222222),
-            borderRadius: BorderRadius.circular(16),
-            elevation: 12,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: switch (_panelView) {
-                _AIDebugPanelView.prompt => _buildPromptPanel(),
-                _AIDebugPanelView.login => _buildLoginPanel(),
-                _AIDebugPanelView.purchase => _buildPurchasePanel(),
-                _AIDebugPanelView.camera => _buildCameraPanel(),
-              },
+            color: _cardColor,
+            shape: _framed(_lineColor, 12),
+            clipBehavior: Clip.antiAlias,
+            child: switch (_panelView) {
+              _AIDebugPanelView.prompt => _buildPromptPanel(),
+              _AIDebugPanelView.login => _buildLoginPanel(),
+              _AIDebugPanelView.purchase => _buildPurchasePanel(),
+              _AIDebugPanelView.camera => _buildCameraPanel(),
+            },
+          ),
+        ),
+      );
+
+  /// The close button, the title and the settings button, or the back button,
+  /// the title and the close button in the other views.
+  Widget _buildPanelHeader(
+    String title, {
+    bool showBack = false,
+  }) {
+    final close = Semantics(
+      identifier: "ai_debugger_close",
+      child: _FramedIconButton(
+        icon: LucideIcons.x,
+        semanticLabel: "閉じる",
+        onPressed: () {
+          _cancelVoice();
+          setState(() {
+            _panelView = _AIDebugPanelView.prompt;
+            _providerListOpen = false;
+            _expanded = false;
+          });
+        },
+      ),
+    );
+    return Container(
+      height: 49,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: _lineColor)),
+      ),
+      child: Row(children: [
+        if (showBack)
+          _FramedIconButton(
+            icon: LucideIcons.arrowLeft,
+            tooltip: "AI入力へ戻る",
+            semanticLabel: "AI入力へ戻る",
+            onPressed: _debugOperationRunning ? null : _backToPrompt,
+          )
+        else
+          close,
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+        ),
+        if (showBack)
+          close
+        else
+          _FramedIconButton(
+            icon: LucideIcons.settings,
+            color: _subTextColor,
+            tooltip: "AI Debugger設定",
+            semanticLabel: "設定",
+            onPressed: _sending ? null : _openSettings,
+          ),
+      ]),
+    );
+  }
+
+  Widget _buildSelect({
+    required Widget? leading,
+    required String text,
+    required Color borderColor,
+    required IconData chevron,
+    VoidCallback? onTap,
+  }) =>
+      Material(
+        color: _backgroundColor,
+        shape: _framed(borderColor),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            height: _controlSize,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(children: [
+              if (leading != null) ...[leading, const SizedBox(width: 8)],
+              Expanded(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14),
+                ),
+              ),
+              Icon(chevron, color: _subTextColor),
+            ]),
+          ),
+        ),
+      );
+
+  /// The project (always disabled: the server decides it) and the AI that
+  /// handles the request.
+  Widget _buildSelectors() {
+    final project = widget.controller.projectName ??
+        (_projectLoading ? "読み込み中…" : "プロジェクトを取得できません");
+    final provider = _providerLabel(_settings.provider);
+    void toggle() => setState(() => _providerListOpen = !_providerListOpen);
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: const BoxDecoration(
+        color: _backgroundColor,
+        border: Border(bottom: BorderSide(color: _lineColor)),
+      ),
+      child: Column(children: [
+        Semantics(
+          label: "プロジェクト $project",
+          button: true,
+          enabled: false,
+          excludeSemantics: true,
+          child: Opacity(
+            opacity: 0.5,
+            child: _buildSelect(
+              leading: null,
+              text: project,
+              borderColor: _lineColor,
+              chevron: LucideIcons.chevronDown,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Semantics(
+          label: "AIの選択 $provider",
+          button: true,
+          excludeSemantics: true,
+          onTap: _sending ? null : toggle,
+          child: _buildSelect(
+            leading: _providerMark(_settings.provider),
+            text: provider,
+            borderColor: _frameColor,
+            chevron: _providerListOpen
+                ? LucideIcons.chevronUp
+                : LucideIcons.chevronDown,
+            onTap: _sending ? null : toggle,
+          ),
+        ),
+      ]),
+    );
+  }
+
+  /// The open AI list over the panel; a tap outside closes it.
+  Widget _buildProviderList() => Positioned.fill(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => _providerListOpen = false),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, _providerListTop, 8, 8),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxHeight: _providerListMaxHeight,
+                ),
+                child: Material(
+                  color: _cardColor,
+                  shape: _framed(_frameColor),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListView(
+                    shrinkWrap: true,
+                    padding: EdgeInsets.zero,
+                    children: [
+                      for (final provider in <String?>[
+                        null,
+                        ...widget.controller.providers,
+                      ])
+                        _buildProviderItem(provider),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
         ),
       );
 
-  Widget _buildPanelHeader(
-    String title, {
-    bool showBack = false,
-    bool showSettings = false,
-  }) =>
-      Row(children: [
-        if (showBack)
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            tooltip: "AI入力へ戻る",
-            onPressed: _debugOperationRunning ? null : _backToPrompt,
-            icon: const Icon(
-              Icons.arrow_back,
-              size: 18,
-              semanticLabel: "AI入力へ戻る",
-            ),
-          )
-        else ...[
-          const Icon(Icons.auto_awesome, size: 18),
-          const SizedBox(width: 8),
-        ],
-        Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-        ),
-        if (showSettings)
-          IconButton(
-            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-            tooltip: "AI Debugger設定",
-            onPressed: _sending ? null : _openSettings,
-            icon: const Icon(Icons.settings, size: 24, semanticLabel: "設定"),
-          ),
-        Semantics(
-          identifier: "ai_debugger_close",
-          child: IconButton(
-            constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-            onPressed: () {
-              _cancelVoice();
-              setState(() {
-                _panelView = _AIDebugPanelView.prompt;
-                _expanded = false;
-              });
-            },
-            icon: const Icon(Icons.close, size: 24, semanticLabel: "閉じる"),
-          ),
-        ),
-      ]);
+  Widget _buildProviderItem(String? provider) {
+    final selected = _settings.provider == provider;
+    void select() {
+      setState(() => _providerListOpen = false);
+      unawaited(_persistSettings(_settings.copyWith(
+        provider: provider,
+        clearProvider: provider == null,
+      )));
+    }
 
-  Widget _buildPromptPanel() => Column(children: [
-        _buildPanelHeader("AI Debugger", showSettings: true),
-        if (_hasAuthentication || _hasPurchase || _hasCamera) ...[
-          SizedBox(
-            height: 38,
+    return Semantics(
+      label: "AI ${_providerLabel(provider)}",
+      button: true,
+      selected: selected,
+      excludeSemantics: true,
+      onTap: select,
+      child: Material(
+        color: selected ? _lineColor : _cardColor,
+        child: InkWell(
+          onTap: select,
+          child: Container(
+            height: _controlSize,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(children: [
-              if (_hasAuthentication)
-                Expanded(
-                  child: Semantics(
-                    identifier: _loggedIn
-                        ? "ai_debugger_auth_logout"
-                        : "ai_debugger_auth_login",
-                    label: "AIデバッガー認証",
-                    button: true,
-                    excludeSemantics: true,
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                      ),
-                      onPressed:
-                          _debugOperationRunning ? null : _openAuthentication,
-                      icon: Icon(
-                        _loggedIn ? Icons.logout : Icons.login,
-                        size: 17,
-                      ),
-                      label: Text(_loggedIn ? "ログアウト" : "ログイン"),
-                    ),
-                  ),
+              _providerMark(provider),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _providerLabel(provider),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14),
                 ),
-              if (_hasAuthentication && (_hasPurchase || _hasCamera))
-                const SizedBox(width: 8),
-              if (_hasPurchase)
-                Expanded(
-                  child: Semantics(
-                    label: "AIデバッガー課金管理",
-                    button: true,
-                    excludeSemantics: true,
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                      ),
-                      onPressed: _debugOperationRunning ? null : _openPurchase,
-                      icon: const Icon(Icons.payments, size: 17),
-                      label: const Text("課金管理"),
-                    ),
-                  ),
-                ),
-              if (_hasPurchase && _hasCamera) const SizedBox(width: 8),
-              if (_hasCamera)
-                Expanded(
-                  child: Semantics(
-                    label: "AIデバッガーカメラ管理",
-                    button: true,
-                    excludeSemantics: true,
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                      ),
-                      onPressed: _debugOperationRunning ? null : _openCamera,
-                      icon: const Icon(Icons.camera_alt, size: 17),
-                      label: const Text("カメラ"),
-                    ),
-                  ),
-                ),
+              ),
+              if (selected) const Icon(LucideIcons.check, color: _primaryColor),
             ]),
           ),
-          const SizedBox(height: 8),
-        ],
-        Expanded(
-          child: Semantics(
-            label: "AIデバッガー指示入力",
-            textField: true,
-            child: TextField(
-              controller: _textController,
-              expands: true,
-              maxLines: null,
-              minLines: null,
-              textAlignVertical: TextAlignVertical.top,
-              style: const TextStyle(fontSize: 14),
-              decoration: const InputDecoration(
-                hintText: "AIへの指示",
-                border: OutlineInputBorder(),
-              ),
-            ),
+        ),
+      ),
+    );
+  }
+
+  /// A status line between the input and the bottom bar. Long errors scroll.
+  Widget _buildMessage(String text, Color color) => ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: _messageHeight),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: SizedBox(
+            width: double.infinity,
+            child: Text(text, style: TextStyle(fontSize: 12, color: color)),
           ),
         ),
-        if (_voiceAvailable && _voicePartial.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              _voicePartial,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: Colors.white54),
+      );
+
+  Widget _buildTools() => Container(
+        height: _toolsHeight,
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: const BoxDecoration(
+          color: _backgroundColor,
+          border: Border(bottom: BorderSide(color: _lineColor)),
+        ),
+        child: Row(children: [
+          if (_hasAuthentication)
+            Semantics(
+              identifier: _loggedIn
+                  ? "ai_debugger_auth_logout"
+                  : "ai_debugger_auth_login",
+              label: "AIデバッガー認証",
+              button: true,
+              excludeSemantics: true,
+              onTap: _debugOperationRunning ? null : _openAuthentication,
+              child: OutlinedButton(
+                onPressed: _debugOperationRunning ? null : _openAuthentication,
+                child: Text(_loggedIn ? "ログアウト" : "ログイン"),
+              ),
             ),
-          ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 48,
-          child: Row(children: [
-            if (_voiceAvailable) _buildVoiceButton(),
-            IconButton(
-                onPressed: _addScreenshot,
-                icon: const Icon(Icons.screenshot_monitor,
-                    semanticLabel: "スクリーンショット")),
-            Expanded(
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: _screenshots.length,
-                itemBuilder: (context, index) => Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Stack(children: [
-                    InkWell(
-                      onTap: () =>
-                          setState(() => _preview = _screenshots[index]),
-                      child: Image.memory(_screenshots[index],
-                          width: 48, height: 48, fit: BoxFit.cover),
-                    ),
-                    Positioned(
-                      right: 0,
-                      child: InkWell(
-                        onTap: () =>
-                            setState(() => _screenshots.removeAt(index)),
-                        child: const DecoratedBox(
-                          decoration: BoxDecoration(
-                              color: Colors.black87, shape: BoxShape.circle),
-                          child: Icon(Icons.close, size: 14),
-                        ),
-                      ),
-                    ),
-                  ]),
+          if (_hasAuthentication && (_hasPurchase || _hasCamera))
+            const SizedBox(width: 8),
+          if (_hasPurchase)
+            Semantics(
+              label: "AIデバッガー課金管理",
+              button: true,
+              excludeSemantics: true,
+              onTap: _debugOperationRunning ? null : _openPurchase,
+              child: OutlinedButton(
+                onPressed: _debugOperationRunning ? null : _openPurchase,
+                child: const Text("課金管理"),
+              ),
+            ),
+          if (_hasPurchase && _hasCamera) const SizedBox(width: 8),
+          if (_hasCamera)
+            Semantics(
+              label: "AIデバッガーカメラ管理",
+              button: true,
+              excludeSemantics: true,
+              onTap: _debugOperationRunning ? null : _openCamera,
+              child: OutlinedButton(
+                onPressed: _debugOperationRunning ? null : _openCamera,
+                child: const Text("カメラ"),
+              ),
+            ),
+        ]),
+      );
+
+  Widget _buildAttachments() => SizedBox(
+        height: _attachmentsHeight,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          itemCount: _screenshots.length,
+          separatorBuilder: (context, index) => const SizedBox(width: 8),
+          itemBuilder: (context, index) => Stack(children: [
+            InkWell(
+              onTap: () => setState(() => _preview = _screenshots[index]),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Image.memory(
+                  _screenshots[index],
+                  width: _attachmentSize,
+                  height: _attachmentSize,
+                  fit: BoxFit.cover,
                 ),
               ),
             ),
+            Positioned(
+              top: 2,
+              right: 2,
+              child: InkWell(
+                onTap: () => setState(() => _screenshots.removeAt(index)),
+                child: Container(
+                  width: 20,
+                  height: 20,
+                  decoration: const BoxDecoration(
+                    color: Colors.black54,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    LucideIcons.x,
+                    size: 12,
+                    color: Colors.white,
+                    semanticLabel: "スクリーンショットを削除",
+                  ),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      );
+
+  Widget _buildBottomBar() => LayoutBuilder(builder: (context, constraints) {
+        // Narrow phones get smaller gaps, then a send button without text.
+        final gap = constraints.maxWidth >= 372 ? 8.0 : 4.0;
+        final showSendText = constraints.maxWidth >= 340;
+        return Container(
+          height: _controlSize + 16,
+          color: _backgroundColor,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(children: [
+            Semantics(
+              button: true,
+              child: _ControlButton(
+                onPressed: _addScreenshot,
+                child: const Icon(
+                  LucideIcons.camera,
+                  color: _toolIconColor,
+                  semanticLabel: "スクリーンショット",
+                ),
+              ),
+            ),
+            if (_voiceAvailable) ...[
+              SizedBox(width: gap),
+              _buildVoiceButton(),
+            ],
+            const Spacer(),
             _buildCompactSelector(
               tooltip: "送信種別: $_requestTypeLabel",
               semanticLabel: _requestTypeLabel,
-              color: _requestTypeColor,
+              tone: _requestTypeTone,
               icon: _requestTypeIcon,
               onPressed: _sending ? null : _cycleRequestType,
             ),
+            SizedBox(width: gap),
             _buildCompactSelector(
               tooltip: "Mode: ${_modeLabel(_settings.manualPermissionMode)}",
               semanticLabel:
                   "Mode ${_modeLabel(_settings.manualPermissionMode)}",
-              color: _modeColor(_settings.manualPermissionMode),
+              tone: _modeTone(_settings.manualPermissionMode),
               icon: _modeIcon(_settings.manualPermissionMode),
               onPressed: _sending ? null : _cycleManualMode,
             ),
+            SizedBox(width: gap),
             _buildCompactSelector(
               tooltip: "Model: ${_modelLabel(_settings.manualModel)}",
               semanticLabel: "Model ${_modelLabel(_settings.manualModel)}",
-              color: _modelColor(_settings.manualModel),
+              tone: _modelTone(_settings.manualModel),
               icon: _modelIcon(_settings.manualModel),
               onPressed: _sending ? null : _cycleManualModel,
             ),
-            IconButton(
-              onPressed: _sending ? null : _send,
-              icon: _sending
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.send, semanticLabel: "送信"),
-            ),
+            SizedBox(width: gap),
+            _buildSendButton(showSendText),
           ]),
+        );
+      });
+
+  Widget _buildSendButton(bool showText) =>
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _textController,
+        builder: (context, value, child) {
+          final ready = !_sending && value.text.trim().isNotEmpty;
+          // [_send] ignores empty input, so the button only looks disabled.
+          return Semantics(
+            button: true,
+            enabled: ready,
+            child: Material(
+              color: ready ? _primaryColor : _disabledColor,
+              borderRadius: BorderRadius.circular(8),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: _sending ? null : _send,
+                child: Container(
+                  height: _controlSize,
+                  constraints: const BoxConstraints(minWidth: _controlSize),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (_sending)
+                        const SizedBox.square(
+                          dimension: _iconSize,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      else
+                        Icon(
+                          LucideIcons.send,
+                          color: Colors.white,
+                          semanticLabel: showText ? null : "送信",
+                        ),
+                      if (showText) ...const [
+                        SizedBox(width: 4),
+                        Text(
+                          "送信",
+                          style: TextStyle(color: Colors.white, fontSize: 14),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+
+  Widget _buildPromptPanel() {
+    final hasTools = _hasAuthentication || _hasPurchase || _hasCamera;
+    final hasVoicePartial = _voiceAvailable && _voicePartial.isNotEmpty;
+    // Selectors and a two-line input.
+    var minHeight = 180.0;
+    if (hasTools) minHeight += _toolsHeight;
+    if (_screenshots.isNotEmpty) minHeight += _attachmentsHeight;
+    if (_status != null) minHeight += _messageHeight;
+    if (hasVoicePartial) minHeight += _messageHeight;
+    return Stack(children: [
+      Column(children: [
+        _buildPanelHeader("AIデバッガー"),
+        // The header and the bottom bar stay visible on low screens.
+        Expanded(
+          child: _MinHeightScroll(
+            minHeight: minHeight,
+            child: Column(children: [
+              _buildSelectors(),
+              if (hasTools) _buildTools(),
+              Expanded(
+                child: Semantics(
+                  label: "AIデバッガー指示入力",
+                  textField: true,
+                  child: TextField(
+                    controller: _textController,
+                    expands: true,
+                    maxLines: null,
+                    minLines: null,
+                    textAlignVertical: TextAlignVertical.top,
+                    style: const TextStyle(fontSize: 14),
+                    decoration: const InputDecoration(
+                      hintText: "問題や修正したい内容を入力",
+                      filled: false,
+                      contentPadding: EdgeInsets.all(12),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                    ),
+                  ),
+                ),
+              ),
+              if (_screenshots.isNotEmpty) _buildAttachments(),
+              if (hasVoicePartial)
+                _buildMessage(
+                  _voicePartial,
+                  _subTextColor.withValues(alpha: 0.7),
+                ),
+              if (_status != null) _buildMessage(_status!, _subTextColor),
+            ]),
+          ),
         ),
-        if (_status != null)
-          Text(_status!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 10)),
-      ]);
+        _buildBottomBar(),
+      ]),
+      if (_providerListOpen) _buildProviderList(),
+    ]);
+  }
+
+  /// Header and padded body of the login, purchase and camera views.
+  Widget _buildSubPanel(String title, List<Widget> children) =>
+      _MinHeightScroll(
+        minHeight: 300,
+        child: Column(children: [
+          _buildPanelHeader(title, showBack: true),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(children: children),
+            ),
+          ),
+        ]),
+      );
+
+  Widget _buildError({int? maxLines}) => Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          _debugOperationError!,
+          maxLines: maxLines,
+          overflow: maxLines == null ? null : TextOverflow.ellipsis,
+          style: const TextStyle(color: _errorColor, fontSize: 12),
+        ),
+      );
+
+  Widget _buildNote(String text) => Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          text,
+          style: const TextStyle(color: _subTextColor, fontSize: 12),
+        ),
+      );
+
+  Widget _buildSectionTitle(String text) => Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          text,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+        ),
+      );
+
+  /// A framed row of the account, purchase and camera lists.
+  Widget _buildListRow({
+    required Widget title,
+    Widget? subtitle,
+    Widget? trailing,
+    VoidCallback? onTap,
+  }) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: ListTile(
+          dense: true,
+          visualDensity: VisualDensity.compact,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+          tileColor: _backgroundColor,
+          shape: _framed(_lineColor),
+          title: title,
+          subtitle: subtitle,
+          trailing: trailing,
+          onTap: onTap,
+        ),
+      );
 
   Widget _buildLoginPanel() {
     if (widget.accounts.isNotEmpty) {
@@ -1239,8 +1614,7 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
     return _buildManualLoginPanel();
   }
 
-  Widget _buildManualLoginPanel() => Column(children: [
-        _buildPanelHeader("デバッグログイン", showBack: true),
+  Widget _buildManualLoginPanel() => _buildSubPanel("デバッグログイン", [
         Expanded(
           child: SingleChildScrollView(
             child: Column(children: [
@@ -1253,10 +1627,8 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.username],
-                  decoration: const InputDecoration(
-                    labelText: "メールアドレス",
-                    border: OutlineInputBorder(),
-                  ),
+                  style: const TextStyle(fontSize: 14),
+                  decoration: const InputDecoration(labelText: "メールアドレス"),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1270,18 +1642,13 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
                   textInputAction: TextInputAction.done,
                   autofillHints: const [AutofillHints.password],
                   onSubmitted: (_) => _performLogin(),
-                  decoration: const InputDecoration(
-                    labelText: "パスワード",
-                    border: OutlineInputBorder(),
-                  ),
+                  style: const TextStyle(fontSize: 14),
+                  decoration: const InputDecoration(labelText: "パスワード"),
                 ),
               ),
               if (_debugOperationError != null) ...[
                 const SizedBox(height: 8),
-                Text(
-                  _debugOperationError!,
-                  style: const TextStyle(color: Colors.redAccent, fontSize: 12),
-                ),
+                _buildError(),
               ],
             ]),
           ),
@@ -1302,8 +1669,7 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
         _buildAnonymousLoginButton(),
       ]);
 
-  Widget _buildAccountSelectionLoginPanel() => Column(children: [
-        _buildPanelHeader("デバッグログイン", showBack: true),
+  Widget _buildAccountSelectionLoginPanel() => _buildSubPanel("デバッグログイン", [
         Expanded(
           child: ListView.builder(
             itemCount: widget.accounts.length,
@@ -1314,15 +1680,14 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
                 label: "デバッグアカウントログイン ${account.alias ?? account.id}",
                 button: true,
                 excludeSemantics: true,
-                child: ListTile(
-                  dense: true,
+                child: _buildListRow(
                   title: Text(account.alias ?? account.id),
                   trailing: _debugOperationRunning
                       ? const SizedBox.square(
-                          dimension: 16,
+                          dimension: _iconSize,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.login),
+                      : null,
                   onTap: _debugOperationRunning
                       ? null
                       : () => _performAccountLogin(account),
@@ -1333,13 +1698,7 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
         ),
         if (_debugOperationError != null) ...[
           const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              _debugOperationError!,
-              style: const TextStyle(color: Colors.redAccent, fontSize: 12),
-            ),
-          ),
+          _buildError(),
         ],
         _buildAnonymousLoginButton(),
       ]);
@@ -1354,7 +1713,7 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
           label: "デバッグ匿名ログイン実行",
           button: true,
           excludeSemantics: true,
-          child: OutlinedButton(
+          child: FilledButton(
             onPressed: _debugOperationRunning ? null : _performAnonymousLogin,
             child: Text(_debugOperationRunning ? "ログイン中…" : "匿名ログイン"),
           ),
@@ -1370,37 +1729,32 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
     final available = _purchaseProducts
         .where((product) => !_purchasedProductIds.contains(product.id))
         .toList();
-    return Column(children: [
-      _buildPanelHeader("デバッグ課金", showBack: true),
-      const Align(
-        alignment: Alignment.centerLeft,
-        child: Text("課金中", style: TextStyle(fontWeight: FontWeight.w600)),
-      ),
+    return _buildSubPanel("デバッグ課金", [
+      _buildSectionTitle("課金中"),
       const SizedBox(height: 6),
       Expanded(
         child: purchased.isEmpty
             ? const Align(
                 alignment: Alignment.topLeft,
-                child: Text("課金中のアイテムはありません"),
+                child: Text(
+                  "課金中のアイテムはありません",
+                  style: TextStyle(color: _subTextColor, fontSize: 12),
+                ),
               )
             : ListView.builder(
                 itemCount: purchased.length,
                 itemBuilder: (context, index) {
                   final product = purchased[index];
-                  return ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
+                  return _buildListRow(
                     title: Text(product.label),
                     subtitle: Text(product.id),
-                    trailing: IconButton(
+                    trailing: _FramedIconButton(
+                      icon: LucideIcons.x,
                       tooltip: "課金解除: ${product.label}",
+                      semanticLabel: "課金解除 ${product.id}",
                       onPressed: _debugOperationRunning
                           ? null
                           : () => _performCancelPurchase(product),
-                      icon: Icon(
-                        Icons.close,
-                        semanticLabel: "課金解除 ${product.id}",
-                      ),
                     ),
                   );
                 },
@@ -1408,15 +1762,9 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
       ),
       const Divider(),
       if (_purchaseProducts.isEmpty)
-        const Align(
-          alignment: Alignment.centerLeft,
-          child: Text("課金アイテムがありません"),
-        )
+        _buildNote("課金アイテムがありません")
       else if (available.isEmpty)
-        const Align(
-          alignment: Alignment.centerLeft,
-          child: Text("すべてのアイテムが課金中です"),
-        )
+        _buildNote("すべてのアイテムが課金中です")
       else
         Semantics(
           label: "デバッグ課金 商品選択",
@@ -1428,10 +1776,8 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
             ),
             initialValue: _selectedPurchaseProduct,
             isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: "課金アイテム",
-              border: OutlineInputBorder(),
-            ),
+            icon: const Icon(LucideIcons.chevronDown, color: _subTextColor),
+            decoration: const InputDecoration(labelText: "課金アイテム"),
             items: available
                 .map(
                   (product) => DropdownMenuItem(
@@ -1447,12 +1793,7 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
         ),
       if (_debugOperationError != null) ...[
         const SizedBox(height: 8),
-        Text(
-          _debugOperationError!,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.redAccent, fontSize: 12),
-        ),
+        _buildError(maxLines: 2),
       ],
       const SizedBox(height: 12),
       SizedBox(
@@ -1477,46 +1818,29 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
     final available = _cameraPictures
         .where((picture) => picture != _activeCameraPicture)
         .toList();
-    return Column(children: [
-      _buildPanelHeader("デバッグカメラ", showBack: true),
-      const Align(
-        alignment: Alignment.centerLeft,
-        child: Text("設定中", style: TextStyle(fontWeight: FontWeight.w600)),
-      ),
+    return _buildSubPanel("デバッグカメラ", [
+      _buildSectionTitle("設定中"),
       const SizedBox(height: 6),
       if (_activeCameraPicture == null)
-        const Align(
-          alignment: Alignment.centerLeft,
-          child: Text("デバッグ画像は設定されていません"),
-        )
+        _buildNote("デバッグ画像は設定されていません")
       else
-        ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
+        _buildListRow(
           title: Text(_activeCameraPicture!.label),
           subtitle: Text(_activeCameraPicture!.id),
-          trailing: IconButton(
+          trailing: _FramedIconButton(
+            icon: LucideIcons.x,
             tooltip: "カメラ画像解除: ${_activeCameraPicture!.label}",
+            semanticLabel: "カメラ画像解除 ${_activeCameraPicture!.id}",
             onPressed:
                 _debugOperationRunning ? null : _performUnsetCameraPicture,
-            icon: Icon(
-              Icons.close,
-              semanticLabel: "カメラ画像解除 ${_activeCameraPicture!.id}",
-            ),
           ),
         ),
       const Divider(),
       const SizedBox(height: 6),
       if (_cameraPictures.isEmpty)
-        const Align(
-          alignment: Alignment.centerLeft,
-          child: Text("カメラ画像がありません"),
-        )
+        _buildNote("カメラ画像がありません")
       else if (available.isEmpty)
-        const Align(
-          alignment: Alignment.centerLeft,
-          child: Text("選択できるカメラ画像がありません"),
-        )
+        _buildNote("選択できるカメラ画像がありません")
       else
         Semantics(
           label: "デバッグカメラ 画像選択",
@@ -1528,10 +1852,8 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
             ),
             initialValue: _selectedCameraPicture,
             isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: "カメラ画像",
-              border: OutlineInputBorder(),
-            ),
+            icon: const Icon(LucideIcons.chevronDown, color: _subTextColor),
+            decoration: const InputDecoration(labelText: "カメラ画像"),
             items: available
                 .map(
                   (picture) => DropdownMenuItem(
@@ -1547,12 +1869,7 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
         ),
       if (_debugOperationError != null) ...[
         const SizedBox(height: 8),
-        Text(
-          _debugOperationError!,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.redAccent, fontSize: 12),
-        ),
+        _buildError(maxLines: 2),
       ],
       const Spacer(),
       SizedBox(
@@ -1575,7 +1892,7 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
   Widget _buildCompactSelector({
     required String tooltip,
     required String semanticLabel,
-    required MaterialColor color,
+    required _Tone tone,
     required IconData icon,
     required VoidCallback? onPressed,
   }) =>
@@ -1584,22 +1901,11 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
         child: Semantics(
           label: semanticLabel,
           button: true,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: InkWell(
-              onTap: onPressed,
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.16),
-                  border: Border.all(color: color.withValues(alpha: 0.75)),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(icon, color: color.shade300, size: 19),
-              ),
-            ),
+          child: _ControlButton(
+            color: tone.fill.withValues(alpha: 0.2),
+            borderColor: tone.border,
+            onPressed: onPressed,
+            child: Icon(icon, color: tone.icon),
           ),
         ),
       );
@@ -1607,51 +1913,47 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
   Widget _buildSettingsDialog() => Positioned.fill(
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: ThemeData.dark(),
+          theme: _aiDebugTheme,
           home: ColoredBox(
-            color: Colors.black.withValues(alpha: 0.58),
+            color: Colors.black.withValues(alpha: 0.5),
             child: Center(
               child: ConstrainedBox(
                 constraints:
-                    const BoxConstraints(maxWidth: 360, maxHeight: 560),
+                    const BoxConstraints(maxWidth: 420, maxHeight: 560),
                 child: Material(
-                  color: const Color(0xF0222222),
-                  borderRadius: BorderRadius.circular(16),
-                  elevation: 16,
+                  color: _cardColor,
+                  shape: _framed(_lineColor, 12),
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(12),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Row(children: [
-                          const Icon(Icons.settings, size: 19),
+                          _FramedIconButton(
+                            icon: LucideIcons.x,
+                            semanticLabel: "設定を閉じる",
+                            onPressed: () =>
+                                setState(() => _settingsOpen = false),
+                          ),
                           const SizedBox(width: 8),
                           const Expanded(
                             child: Text(
-                              "AI Debugger設定",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () =>
-                                setState(() => _settingsOpen = false),
-                            icon: const Icon(
-                              Icons.close,
-                              size: 18,
-                              semanticLabel: "設定を閉じる",
+                              "AIデバッガー設定",
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ]),
+                        const SizedBox(height: 12),
                         Flexible(
                           child: SingleChildScrollView(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 if (widget.controller.providers.isNotEmpty) ...[
-                                  const Text("プロバイダー",
-                                      style: TextStyle(
-                                          fontWeight: FontWeight.w600)),
+                                  _buildSectionTitle("プロバイダー"),
                                   const SizedBox(height: 8),
                                   Wrap(
                                     spacing: 8,
@@ -1664,7 +1966,9 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
                                               label:
                                                   "AI Debugger provider ${provider ?? 'automatic'}",
                                               child: ChoiceChip(
-                                                label: Text(provider ?? "自動"),
+                                                label: Text(
+                                                    _providerLabel(provider)),
+                                                showCheckmark: false,
                                                 selected:
                                                     _draftSettings.provider ==
                                                         provider,
@@ -1714,10 +2018,7 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
                                   }),
                                 ),
                                 const SizedBox(height: 14),
-                                const Text(
-                                  "超過判定時間（秒）",
-                                  style: TextStyle(fontWeight: FontWeight.w600),
-                                ),
+                                _buildSectionTitle("超過判定時間（秒）"),
                                 const SizedBox(height: 8),
                                 Row(children: [
                                   Expanded(
@@ -1727,10 +2028,10 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
                                           const TextInputType.numberWithOptions(
                                         decimal: true,
                                       ),
+                                      style: const TextStyle(fontSize: 14),
                                       decoration: const InputDecoration(
                                         labelText: "モデル読込",
                                         suffixText: "秒",
-                                        border: OutlineInputBorder(),
                                       ),
                                     ),
                                   ),
@@ -1742,10 +2043,10 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
                                           const TextInputType.numberWithOptions(
                                         decimal: true,
                                       ),
+                                      style: const TextStyle(fontSize: 14),
                                       decoration: const InputDecoration(
                                         labelText: "インジケーター",
                                         suffixText: "秒",
-                                        border: OutlineInputBorder(),
                                       ),
                                     ),
                                   ),
@@ -1755,7 +2056,7 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
                                   Text(
                                     _settingsError!,
                                     style: const TextStyle(
-                                      color: Colors.redAccent,
+                                      color: _errorColor,
                                       fontSize: 12,
                                     ),
                                   ),
@@ -1768,7 +2069,12 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
                         Row(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            TextButton(
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, _controlSize),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 16),
+                              ),
                               onPressed: () =>
                                   setState(() => _settingsOpen = false),
                               child: const Text("キャンセル"),
@@ -1800,64 +2106,47 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+          _buildSectionTitle(title),
           const SizedBox(height: 6),
           Wrap(
             spacing: 6,
             runSpacing: 6,
-            children: AIDebugModel.values.map((value) {
-              final color = _modelColor(value);
-              final selected = value == model;
-              return ChoiceChip(
-                selected: selected,
-                showCheckmark: false,
-                avatar: Icon(
-                  _modelIcon(value),
-                  size: 16,
-                  color: selected ? color.shade200 : color.shade300,
+            children: [
+              for (final value in AIDebugModel.values)
+                ChoiceChip(
+                  selected: value == model,
+                  showCheckmark: false,
+                  label: Text(_modelLabel(value)),
+                  onSelected: (_) => onModelChanged(value),
                 ),
-                label: Text(_modelLabel(value)),
-                selectedColor: color.withValues(alpha: 0.28),
-                side: BorderSide(color: color.withValues(alpha: 0.65)),
-                onSelected: (_) => onModelChanged(value),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            children: AIDebugPermissionMode.values.map((value) {
-              final color = _modeColor(value);
-              final selected = value == mode;
-              return ChoiceChip(
-                selected: selected,
-                showCheckmark: false,
-                avatar: Icon(
-                  _modeIcon(value),
-                  size: 16,
-                  color: selected ? color.shade200 : color.shade300,
+              for (final value in AIDebugPermissionMode.values)
+                ChoiceChip(
+                  selected: value == mode,
+                  showCheckmark: false,
+                  label: Text(_modeLabel(value)),
+                  onSelected: (_) => onModeChanged(value),
                 ),
-                label: Text(_modeLabel(value)),
-                selectedColor: color.withValues(alpha: 0.28),
-                side: BorderSide(color: color.withValues(alpha: 0.65)),
-                onSelected: (_) => onModeChanged(value),
-              );
-            }).toList(),
+            ],
           ),
         ],
       );
 
   Widget _buildPreview() => Positioned.fill(
         child: ColoredBox(
-          color: Colors.black87,
+          color: Colors.black.withValues(alpha: 0.85),
           child: Stack(children: [
             Center(child: InteractiveViewer(child: Image.memory(_preview!))),
             Positioned(
               right: 12,
-              top: 12,
-              child: IconButton(
+              top: MediaQueryData.fromView(View.of(context)).padding.top + 12,
+              child: Material(
+                type: MaterialType.transparency,
+                child: _FramedIconButton(
+                  icon: LucideIcons.x,
+                  semanticLabel: "プレビューを閉じる",
                   onPressed: () => setState(() => _preview = null),
-                  icon: const Icon(Icons.close, semanticLabel: "プレビューを閉じる")),
+                ),
+              ),
             ),
           ]),
         ),

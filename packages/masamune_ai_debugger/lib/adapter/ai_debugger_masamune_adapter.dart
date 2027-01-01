@@ -310,7 +310,7 @@ class AIDebuggerMasamuneAdapter extends MasamuneAdapter {
       defaultValue: "unknown",
     ),
   }) async {
-    await _postToSamuraiAI(controller, "/api/app-debug/runs", {
+    final result = await _postToSamuraiAI(controller, "/api/app-debug/runs", {
       "runId": controller.runId,
       "projectId": controller.projectId,
       "platform": defaultTargetPlatform.name,
@@ -318,6 +318,9 @@ class AIDebuggerMasamuneAdapter extends MasamuneAdapter {
       "startedAt": controller.startedAt.toIso8601String(),
       "maxSessionsPerHour": controller.maxSessionsPerHour,
     });
+    final project = result["project"];
+    final name = project is Map ? project["name"] : null;
+    if (name is String && name.isNotEmpty) controller._projectName = name;
   }
 
   /// Sends a heartbeat to the default SamuraiAI API.

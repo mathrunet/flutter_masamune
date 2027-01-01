@@ -11,7 +11,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_svg: ^2.0.9
   katana: ^3.5.0
+  lucide_icons_flutter: ^4.0.5
   masamune: ^3.6.2
   shared_preferences: ^2.5.3
 

@@ -24,6 +24,8 @@ import "package:flutter/foundation.dart";
 import "package:flutter/material.dart";
 import "package:flutter/rendering.dart";
 import "package:flutter/services.dart";
+import "package:flutter_svg/flutter_svg.dart";
+import "package:lucide_icons_flutter/lucide_icons.dart";
 import "package:masamune/masamune.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
@@ -39,6 +41,7 @@ part "src/ai_debug_http_exception.dart";
 part "src/ai_debug_controller.dart";
 part "src/ai_debug_logger_adapter.dart";
 part "src/ai_debug_overlay.dart";
+part "src/ai_debug_theme.dart";
 part "src/ai_debug_voice.dart";
 
 const _modelLoadTracePrefix = "katana.model.load";

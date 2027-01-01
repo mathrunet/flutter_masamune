@@ -1,5 +1,10 @@
 ## Unreleased
 
+ - **FEAT**(masamune_ai_debugger): redesign the overlay to match the AI debugger of SamuraiAI (and `masamune-whisker-ai-debugger`).
+   - The panel is opaque, with the same colors, header, bottom bar and Lucide icons. Status and error messages wrap and scroll instead of being cut to one line. The title is "AIデバッガー" (was "AI Debugger").
+   - The panel shows the project of the run (`AIDebugController.projectName`, read by the default SamuraiAI registration) and selects the provider with its brand mark.
+   - Added a third request type, "基準改善", which prepends `/dev:kiwame:improve`.
+   - Adds the dependencies `lucide_icons_flutter` and `flutter_svg`. Semantics identifiers and labels are unchanged.
  - **FEAT**(masamune_ai_debugger): support Google Cloud Vertex AI Live (`gemini-3.5-transcribe-live`) for the real-time voice input, the default provider of SamuraiAI. Previously the client spoke only one protocol, so the relay closed the connection and the overlay showed "The transcription server closed the connection.".
    - `AIDebugSpeechToken` has `provider` (`AIDebugSpeechProvider.openai` / `vertex`, OpenAI when absent) and `transcriptionMode` (`AIDebugTranscriptionMode.smart` / `verbatim`); the Vertex AI sample rate defaults to 16000.
    - Vertex AI audio is sent through the SamuraiAI `/ws/speech-live` relay as `realtimeInput` only around speech (`AIDebugVoiceSilenceSkipper`), `audioStreamEnd` is sent on stop, and made-up sentences are removed (`AIDebugVoiceProtocol.stripHallucinations`). The text shown so far is kept when no final text arrives.
