@@ -2,8 +2,8 @@
   "schema": 1,
   "packages": {
     "katana_cli": {
-      "version": "3.41.0",
-      "sourceSha": "68c8c9141c75a820c6e65b1b33423e9b6f4d626e"
+      "version": "3.42.0",
+      "sourceSha": "c8bc6f92f69290d225ff0e45b84d957d619e7e51"
     },
     "masamune_model_tidb_annotation": {
       "version": "3.6.1",
@@ -38,8 +38,8 @@
       "sourceSha": "68c8c9141c75a820c6e65b1b33423e9b6f4d626e"
     },
     "masamune_ai_debugger": {
-      "version": "3.12.0",
-      "sourceSha": "d20431a8bdaa8911b44ce8865ddac3255542e809"
+      "version": "3.13.0",
+      "sourceSha": "c8bc6f92f69290d225ff0e45b84d957d619e7e51"
     },
     "masamune_ai_firebase": {
       "version": "3.6.0",
@@ -70,8 +70,8 @@
       "sourceSha": "68c8c9141c75a820c6e65b1b33423e9b6f4d626e"
     },
     "masamune_auth_firebase": {
-      "version": "3.3.1",
-      "sourceSha": "68c8c9141c75a820c6e65b1b33423e9b6f4d626e"
+      "version": "3.3.2",
+      "sourceSha": "c8bc6f92f69290d225ff0e45b84d957d619e7e51"
     },
     "masamune_auth_github_firebase": {
       "version": "3.6.1",
@@ -194,8 +194,8 @@
       "sourceSha": "68c8c9141c75a820c6e65b1b33423e9b6f4d626e"
     },
     "masamune_model_turso": {
-      "version": "3.11.1",
-      "sourceSha": "68c8c9141c75a820c6e65b1b33423e9b6f4d626e"
+      "version": "3.12.0",
+      "sourceSha": "c8bc6f92f69290d225ff0e45b84d957d619e7e51"
     },
     "masamune_scheduler": {
       "version": "3.2.2",
