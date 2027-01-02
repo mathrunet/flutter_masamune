@@ -158,7 +158,8 @@ aliases do not receive automation identifiers.
 
 Automation opens `ai_debugger_open`, then taps `ai_debugger_auth_login` to reveal
 the account list. When signed in, that button becomes `ai_debugger_auth_logout`
-and signs out directly. `ai_debugger_close` closes any panel. Observation never
+and signs out directly. `ai_debugger_close` closes any panel. The floating button stays while a panel is
+open, but its identifier is then `ai_debugger_toggle`. Observation never
 performs login, logout, credential restoration, or account selection.
 
 ## デバッグ認証・デバッグ課金・デバッグカメラ
@@ -268,7 +269,7 @@ Maestroの標準E2Eフローには上記のassetプリセット方式を推奨�
 
 Maestroからは次の固定Semanticsラベルを利用できます。
 
-- `AI Debuggerを開く`
+- `AI Debuggerを開く`（パネルを開いている間は`AI Debuggerを折りたたむ`）
 - `AIデバッガー指示入力`
 - `AIデバッガー認証`
 - `デバッグログイン メールアドレス`

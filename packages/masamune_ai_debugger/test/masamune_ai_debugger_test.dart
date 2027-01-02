@@ -1196,11 +1196,67 @@ void main() {
       greaterThanOrEqualTo(130),
     );
 
-    await tester.drag(find.text("AIデバッガー"), const Offset(2000, 2000));
+    await tester.drag(
+      find.byIcon(LucideIcons.sparkles).first,
+      const Offset(2000, 2000),
+    );
     await tester.pump();
     final panel = tester.getRect(find.text("AIデバッガー"));
     expect(panel.right, lessThanOrEqualTo(800));
     expect(panel.bottom, lessThanOrEqualTo(600));
+  });
+
+  testWidgets("the panel opens next to the button, which also closes it",
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final semantics = tester.ensureSemantics();
+    final adapter = AIDebuggerMasamuneAdapter(projectId: "Users-example-place");
+    await tester.pumpWidget(
+      Builder(
+        builder: (context) => adapter.onBuildApp(
+          context,
+          const MaterialApp(home: ColoredBox(color: Colors.blue)),
+        ),
+      ),
+    );
+    await tester.pump();
+    final open = find.bySemanticsIdentifier("ai_debugger_open");
+    final toggle = find.bySemanticsIdentifier("ai_debugger_toggle");
+    final panel = find.byType(Navigator).last;
+    // The top right corner, like SamuraiAI.
+    expect(tester.getRect(open), const Rect.fromLTWH(304, 64, 48, 48));
+
+    await tester.tap(open);
+    await tester.pump();
+    expect(open, findsNothing);
+    expect(tester.getRect(toggle), const Rect.fromLTWH(304, 64, 48, 48));
+    // 344 and the status line (the endpoint is not configured).
+    expect(tester.getRect(panel), const Rect.fromLTWH(8, 120, 344, 400));
+
+    // The keyboard does not cover the panel.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    await tester.pump();
+    expect(tester.getRect(panel).bottom, 412);
+    expect(tester.takeException(), isNull);
+    tester.view.resetViewInsets();
+    await tester.pump();
+
+    // In the lower half the panel is above the button.
+    await tester.drag(toggle, const Offset(0, 500));
+    await tester.pump();
+    expect(
+      tester.getRect(panel).bottom,
+      closeTo(tester.getRect(toggle).top - 8, 0.01),
+    );
+
+    await tester.tap(toggle);
+    await tester.pump();
+    expect(find.text("AIデバッガー"), findsNothing);
+    expect(open, findsOneWidget);
+    semantics.dispose();
+    await adapter.controller.end();
   });
 
   testWidgets("settings dialog edits and persists incident settings",

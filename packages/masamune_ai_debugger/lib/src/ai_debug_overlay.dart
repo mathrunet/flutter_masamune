@@ -75,7 +75,8 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
       _incidentSessionCreated = _showIncidentSessionCreated;
   late final String? Function() _widgetTreeCapture = _captureWidgetTree;
   final List<Uint8List> _screenshots = [];
-  Offset _position = const Offset(16, 80);
+  // Where the button was dragged to; null is the top right corner.
+  Offset? _position;
   bool _expanded = false;
   bool _hidden = false;
   bool _sending = false;
@@ -125,6 +126,12 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
         if (mounted) setState(() => _status = error.toString());
       }));
     });
+  }
+
+  @override
+  void didChangeMetrics() {
+    // The panel moves away from the keyboard.
+    if (mounted && _expanded) setState(() {});
   }
 
   void _authChanged() {
@@ -518,6 +525,16 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
     unawaited(_loadProject());
   }
 
+  /// Closes the panel; it opens with the prompt the next time.
+  void _collapse() {
+    _cancelVoice();
+    setState(() {
+      _panelView = _AIDebugPanelView.prompt;
+      _providerListOpen = false;
+      _expanded = false;
+    });
+  }
+
   /// Shows the project of the run, registering the run when that has not
   /// succeeded yet.
   Future<void> _loadProject() async {
@@ -820,31 +837,60 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
         _AIDebugRequestType.workflowImprove => "基準改善",
       };
 
-  Size _panelSize(Size area, EdgeInsets safe) {
-    final width = math.max(160.0, area.width - safe.horizontal - 16);
-    var height = _panelHeight;
-    if (_hasAuthentication || _hasPurchase || _hasCamera) {
-      height += _toolsHeight;
-    }
-    if (_screenshots.isNotEmpty) height += _attachmentsHeight;
-    if (_status != null) height += _messageHeight;
-    final room = area.height - safe.vertical - 16;
-    return Size(
-      math.min(_panelMaxWidth, width),
-      math.min(height, math.max(240.0, room)),
+  /// Top left of the button, inside the safe area.
+  Offset _buttonPosition(Size area, EdgeInsets safe) {
+    final position = _position ??
+        Offset(
+          area.width - safe.right - _toggleRight - _toggleSize,
+          safe.top + _toggleTop,
+        );
+    return Offset(
+      position.dx
+          .clamp(safe.left,
+              math.max(safe.left, area.width - safe.right - _toggleSize))
+          .toDouble(),
+      position.dy
+          .clamp(safe.top,
+              math.max(safe.top, area.height - safe.bottom - _toggleSize))
+          .toDouble(),
     );
   }
 
-  Offset _clamp(Offset value, Size area, Size item, EdgeInsets safe) => Offset(
-        value.dx
-            .clamp(safe.left,
-                math.max(safe.left, area.width - safe.right - item.width))
-            .toDouble(),
-        value.dy
-            .clamp(safe.top,
-                math.max(safe.top, area.height - safe.bottom - item.height))
-            .toDouble(),
-      );
+  /// The panel's place, as in SamuraiAI: right-aligned with the button, above
+  /// it when the button is in the lower half of the screen and below it
+  /// otherwise. Where the room there is too small, the panel shrinks a little
+  /// and then covers the button. The on-screen keyboard never covers it.
+  Rect _panelRect(Offset button, Size area, EdgeInsets safe, double keyboard) {
+    var wanted = _panelHeight;
+    if (_hasAuthentication || _hasPurchase || _hasCamera) {
+      wanted += _toolsHeight;
+    }
+    if (_screenshots.isNotEmpty) wanted += _attachmentsHeight;
+    if (_status != null) wanted += _messageHeight;
+    final width = (area.width - safe.horizontal - _panelGap * 2)
+        .clamp(160.0, _panelMaxWidth)
+        .toDouble();
+    final minLeft = safe.left + _panelGap;
+    final maxLeft = area.width - safe.right - _panelGap - width;
+    final minTop = safe.top + _panelGap;
+    final end = area.height - math.max(safe.bottom, keyboard) - _panelGap;
+    final below = button.dy + _toggleSize + _panelGap;
+    final above = button.dy > area.height / 2;
+    final room = above ? button.dy - _panelGap - minTop : end - below;
+    final height = math.min(
+      math.min(wanted, math.max(room, wanted - _panelShrink)),
+      math.max(0.0, end - minTop),
+    );
+    final top = above ? button.dy - _panelGap - height : below;
+    return Rect.fromLTWH(
+      (button.dx + _toggleSize - width)
+          .clamp(minLeft, math.max(minLeft, maxLeft))
+          .toDouble(),
+      top.clamp(minTop, math.max(minTop, end - height)).toDouble(),
+      width,
+      height,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -860,14 +906,11 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
         if (!_hidden)
           LayoutBuilder(builder: (context, constraints) {
             final area = constraints.biggest;
-            final safe = MediaQueryData.fromView(View.of(context)).padding;
-            final itemSize = _expanded
-                ? _panelSize(area, safe)
-                : const Size(_toggleSize, _toggleSize);
-            // Opening the panel near an edge does not change [_position], so
-            // the button returns to its place.
-            final margin = _expanded ? safe + const EdgeInsets.all(8) : safe;
-            final position = _clamp(_position, area, itemSize, margin);
+            final view = MediaQueryData.fromView(View.of(context));
+            final safe = view.padding;
+            final button = _buttonPosition(area, safe);
+            final panel =
+                _panelRect(button, area, safe, view.viewInsets.bottom);
             // The overlay uses fixed-size panels, so it must not inherit the
             // host app's text scaling (e.g. iOS accessibility text sizes),
             // which would overflow the panel contents.
@@ -883,20 +926,31 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
                     if (_incidentNotification != null)
                       _buildIncidentNotification(safe),
                     Positioned(
-                      left: position.dx,
-                      top: position.dy,
-                      width: itemSize.width,
-                      height: itemSize.height,
+                      left: button.dx,
+                      top: button.dy,
+                      width: _toggleSize,
+                      height: _toggleSize,
                       child: GestureDetector(
-                        onTap: _expanded ? null : _expand,
+                        onTap: _expanded ? _collapse : _expand,
                         onPanUpdate: (details) => setState(() {
-                          _position = _clamp(
-                              position + details.delta, area, itemSize, margin);
+                          _position = button + details.delta;
+                          _position = _buttonPosition(area, safe);
                         }),
                         onLongPress: _expanded ? null : _captureAndOpen,
-                        child: _expanded ? _buildPanel() : _buildToggle(),
+                        child: _buildToggle(),
                       ),
                     ),
+                    if (_expanded)
+                      Positioned.fromRect(
+                        rect: panel,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: _panelShadow,
+                          ),
+                          child: _buildPanel(),
+                        ),
+                      ),
                     if (_preview != null) _buildPreview(),
                     if (_settingsOpen) _buildSettingsDialog(),
                   ]),
@@ -968,16 +1022,25 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
     );
   }
 
+  /// The button stays while the panel is open. `ai_debugger_open` is its
+  /// identifier only while the panel is closed, so automation never closes the
+  /// panel with it.
   Widget _buildToggle() => Semantics(
-        identifier: "ai_debugger_open",
-        label: "AI Debuggerを開く",
+        identifier: _expanded ? "ai_debugger_toggle" : "ai_debugger_open",
+        label: _expanded ? "AI Debuggerを折りたたむ" : "AI Debuggerを開く",
         button: true,
         child: const Opacity(
           opacity: 0.7,
-          child: Material(
-            color: _cardColor,
-            shape: CircleBorder(side: BorderSide(color: _lineColor)),
-            child: Icon(LucideIcons.sparkles, size: 24, color: _subTextColor),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: _toggleShadow,
+            ),
+            child: Material(
+              color: _cardColor,
+              shape: CircleBorder(side: BorderSide(color: _lineColor)),
+              child: Icon(LucideIcons.sparkles, size: 24, color: _subTextColor),
+            ),
           ),
         ),
       );
@@ -1064,14 +1127,7 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
       child: _FramedIconButton(
         icon: LucideIcons.x,
         semanticLabel: "閉じる",
-        onPressed: () {
-          _cancelVoice();
-          setState(() {
-            _panelView = _AIDebugPanelView.prompt;
-            _providerListOpen = false;
-            _expanded = false;
-          });
-        },
+        onPressed: _collapse,
       ),
     );
     return Container(
@@ -1096,7 +1152,7 @@ class _AIDebugOverlayState extends State<_AIDebugOverlay>
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
         ),
         if (showBack)
