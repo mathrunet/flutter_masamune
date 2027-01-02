@@ -1,3 +1,8 @@
+## 3.12.0
+
+ - **FEAT**(core): improve initialization and transactions ([f81047e5](https://github.com/mathrunet/flutter_masamune/commit/f81047e51922087ad2ebaca06838325a6d620e06))
+ - **FIX**(cli): protect secrets during project apply ([717755b1](https://github.com/mathrunet/flutter_masamune/commit/717755b120b32a52c08755a4ff39506b30f6f13a))
+
 ## 3.11.1
 
 

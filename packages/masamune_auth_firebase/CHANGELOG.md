@@ -1,3 +1,9 @@
+## 3.3.2
+
+ - **CO-AUTHORED-BY**: use the deleteUser package that verifies the caller ([6faf7e68](https://github.com/mathrunet/flutter_masamune/commit/6faf7e6835033ec3496d58cf6fa95a5634eb24df))
+ - **CO-AUTHORED-BY**: use the deleteUser package that verifies the caller ([6faf7e68](https://github.com/mathrunet/flutter_masamune/commit/6faf7e6835033ec3496d58cf6fa95a5634eb24df))
+ - **FIX**(katana_cli): use the deleteUser package that verifies the caller ([6faf7e68](https://github.com/mathrunet/flutter_masamune/commit/6faf7e6835033ec3496d58cf6fa95a5634eb24df))
+
 ## 3.3.1
 
 

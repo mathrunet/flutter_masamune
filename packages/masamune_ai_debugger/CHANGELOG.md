@@ -1,3 +1,16 @@
+## 3.13.0
+
+ - **FIX**(masamune_ai_debugger): prevent overlay text scaling overflow ([11cc548b](https://github.com/mathrunet/flutter_masamune/commit/11cc548b74ba8bc957f3ad817241da6b5cb81a85))
+ - **FEAT**(core): improve initialization and transactions ([f81047e5](https://github.com/mathrunet/flutter_masamune/commit/f81047e51922087ad2ebaca06838325a6d620e06))
+ - **FIX**(cli): protect secrets during project apply ([717755b1](https://github.com/mathrunet/flutter_masamune/commit/717755b120b32a52c08755a4ff39506b30f6f13a))
+ - **FEAT**(ai-debugger): improve post adapter ([0b4dde6d](https://github.com/mathrunet/flutter_masamune/commit/0b4dde6dadaa6f740a61bf3503e29d7726a2ae92))
+ - **CO-AUTHORED-BY**: Claude Opus 5.5 <noreply@anthropic.com> ([a389bdea](https://github.com/mathrunet/flutter_masamune/commit/a389bdeadb85819f654095b913e0fea34e5b8855))
+ - **FEAT**(masamune_ai_debugger): support Vertex AI Live for the real-time voice input ([a389bdea](https://github.com/mathrunet/flutter_masamune/commit/a389bdeadb85819f654095b913e0fea34e5b8855))
+ - **CO-AUTHORED-BY**: samurai-ai[bot] <samurai-ai[bot]@users.noreply.github.com> ([f60c0c9e](https://github.com/mathrunet/flutter_masamune/commit/f60c0c9e3950c9b07c84d0bc69894c1aad80aaa5))
+ - **AI**: ai/master/3814f486 (#57) ([f60c0c9e](https://github.com/mathrunet/flutter_masamune/commit/f60c0c9e3950c9b07c84d0bc69894c1aad80aaa5))
+ - **CO-AUTHORED-BY**: samurai-ai[bot] <samurai-ai[bot]@users.noreply.github.com> ([c8bc6f92](https://github.com/mathrunet/flutter_masamune/commit/c8bc6f92f69290d225ff0e45b84d957d619e7e51))
+ - **FEAT**(masamune_ai_debugger): place the button and panel like SamuraiAI (#59) ([c8bc6f92](https://github.com/mathrunet/flutter_masamune/commit/c8bc6f92f69290d225ff0e45b84d957d619e7e51))
+
 ## Unreleased
 
  - **FEAT**(masamune_ai_debugger): redesign the overlay to match the AI debugger of SamuraiAI (and `masamune-whisker-ai-debugger`).

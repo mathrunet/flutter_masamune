@@ -1,3 +1,15 @@
+## 3.42.0
+
+ - **FEAT**(core): improve initialization and transactions ([f81047e5](https://github.com/mathrunet/flutter_masamune/commit/f81047e51922087ad2ebaca06838325a6d620e06))
+ - **FIX**(cli): protect secrets during project apply ([717755b1](https://github.com/mathrunet/flutter_masamune/commit/717755b120b32a52c08755a4ff39506b30f6f13a))
+ - **CO-AUTHORED-BY**: Claude Haiku 4.5 <noreply@anthropic.com> ([f17f8d45](https://github.com/mathrunet/flutter_masamune/commit/f17f8d4598b133e15511efff08a6d98d356fba5f))
+ - **FIX**(cli): improve security tests and turso/tidb integration ([f17f8d45](https://github.com/mathrunet/flutter_masamune/commit/f17f8d4598b133e15511efff08a6d98d356fba5f))
+ - **CO-AUTHORED-BY**: Cursor <cursoragent@cursor.com> ([8e5dccbd](https://github.com/mathrunet/flutter_masamune/commit/8e5dccbd38821f1db5bfd2cae5d58015a088c542))
+ - **FEAT**(cli): detect Cloudflare Rust language in source utils ([8e5dccbd](https://github.com/mathrunet/flutter_masamune/commit/8e5dccbd38821f1db5bfd2cae5d58015a088c542))
+ - **CO-AUTHORED-BY**: use the deleteUser package that verifies the caller ([6faf7e68](https://github.com/mathrunet/flutter_masamune/commit/6faf7e6835033ec3496d58cf6fa95a5634eb24df))
+ - **CO-AUTHORED-BY**: use the deleteUser package that verifies the caller ([6faf7e68](https://github.com/mathrunet/flutter_masamune/commit/6faf7e6835033ec3496d58cf6fa95a5634eb24df))
+ - **FIX**(katana_cli): use the deleteUser package that verifies the caller ([6faf7e68](https://github.com/mathrunet/flutter_masamune/commit/6faf7e6835033ec3496d58cf6fa95a5634eb24df))
+
 ## 3.41.0
 
  - **FEAT**: add native app target selection and fix AI usage counts ([250c2b84](https://github.com/mathrunet/flutter_masamune/commit/250c2b8438800df208117e227fd0c4df4de0d252))
