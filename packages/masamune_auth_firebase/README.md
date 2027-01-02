@@ -82,24 +82,27 @@ Future<void> deleteUserAccount(String uid) async {
 
 **Server-side implementation**:
 
-Your Masamune Functions backend should handle the `delete_user` action:
+Your Masamune Functions backend should handle the `delete_user` action. `Functions.deleteUser()` in [`@mathrunet/masamune_firebase_auth`](https://www.npmjs.com/package/@mathrunet/masamune_firebase_auth) provides it. If you implement it yourself, always verify that the caller is deleting their own account:
 
 ```typescript
-// In your Cloud Functions or backend
-if (action == "delete_user") {
-  final userId = data["userId"];
-  
-  // Authenticate the request
-  // Verify user has permission to delete this account
-  
-  // Delete using Firebase Admin SDK
-  await admin.auth().deleteUser(userId);
-  
-  return {"success": true};
-}
+import { getAuth } from "firebase-admin/auth";
+import { HttpsError, onCall } from "firebase-functions/v2/https";
+
+export const delete_user = onCall(async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) {
+    throw new HttpsError("unauthenticated", "Unauthenticated");
+  }
+  // Never delete the requested ID without comparing it to the caller's UID.
+  if (request.data?.userId !== uid) {
+    throw new HttpsError("permission-denied", "You can only delete your own account.");
+  }
+  await getAuth().deleteUser(uid);
+  return { success: true };
+});
 ```
 
-The action sends `{ "userId": uid }` to your backend and expects an empty response (or throws an exception on failure).
+The action sends `{ "userId": uid }` to your backend and expects a non-empty response such as `{ "success": true }` (or throws an exception on failure).
 
 ### Authentication Flow
 
