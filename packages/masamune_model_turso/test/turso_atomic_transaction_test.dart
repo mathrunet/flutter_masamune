@@ -132,7 +132,7 @@ class _TransactionalClient extends LibsqlClient {
     final collection = RegExp(r'^SELECT \* FROM "([^"]+)"$').firstMatch(sql);
     if (collection != null) {
       return (_view[collection.group(1)!]?.values ?? const [])
-          .map((row) => Map<String, dynamic>.of(row))
+          .map(Map<String, dynamic>.of)
           .toList();
     }
     return [];
@@ -237,7 +237,7 @@ void main() {
         transaction: (ref) async {
           final rows = await f.adapter.loadCollectionOnTransaction(
               ref,
-              ModelAdapterCollectionQuery(
+              const ModelAdapterCollectionQuery(
                   query: CollectionModelQuery("database/uid-1/outcomes")));
           expect(rows.keys, ["legacy-id"]);
           expect(rows["legacy-id"]?["vacancyId"], "v1");
@@ -262,7 +262,7 @@ void main() {
                   ref, f.query("outcomes", "v1"), {"vacancyId": "v1"});
               await f.adapter.loadCollectionOnTransaction(
                   ref,
-                  ModelAdapterCollectionQuery(
+                  const ModelAdapterCollectionQuery(
                       query: CollectionModelQuery("database/uid-1/outcomes")));
             }),
         throwsStateError);
