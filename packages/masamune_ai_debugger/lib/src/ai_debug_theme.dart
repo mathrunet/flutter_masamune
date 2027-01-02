@@ -16,6 +16,14 @@ const _disabledColor = Color(0xFFA3A3A3);
 const _placeholderColor = Color(0xFF737373);
 
 const _toggleSize = 48.0;
+// First place of the button: from the right edge and from the top of the safe
+// area.
+const _toggleRight = 8.0;
+const _toggleTop = 64.0;
+// Between the button, the panel and the edges of the screen.
+const _panelGap = 8.0;
+// How much the input gives up before the panel covers the button.
+const _panelShrink = 40.0;
 const _controlSize = 36.0;
 const _iconSize = 16.0;
 const _panelMaxWidth = 384.0;
@@ -29,6 +37,36 @@ const _messageHeight = 56.0;
 // Top of the AI list: the header and both selectors.
 const _providerListTop = 142.0;
 const _providerListMaxHeight = 190.0;
+
+// Tailwind's `shadow-md` and `shadow-xl`.
+const _toggleShadow = [
+  BoxShadow(
+    color: Color(0x1A000000),
+    offset: Offset(0, 4),
+    blurRadius: 6,
+    spreadRadius: -1,
+  ),
+  BoxShadow(
+    color: Color(0x1A000000),
+    offset: Offset(0, 2),
+    blurRadius: 4,
+    spreadRadius: -2,
+  ),
+];
+const _panelShadow = [
+  BoxShadow(
+    color: Color(0x1A000000),
+    offset: Offset(0, 20),
+    blurRadius: 25,
+    spreadRadius: -5,
+  ),
+  BoxShadow(
+    color: Color(0x1A000000),
+    offset: Offset(0, 8),
+    blurRadius: 10,
+    spreadRadius: -6,
+  ),
+];
 
 /// Border, fill (drawn at 20 %) and icon color of a selector.
 class _Tone {
