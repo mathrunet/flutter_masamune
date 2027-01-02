@@ -884,18 +884,37 @@ class FirebaseAuthenticationCliAction extends CliCommand with CliActionMixin {
       label("Add firebase functions");
       final functions = Functions();
       await functions.load();
-      if (!functions.imports
-          .any((e) => e.contains("@mathrunet/masamune_auth"))) {
-        functions.imports
-            .add("import * as auth from \"@mathrunet/masamune_auth\";");
-      }
-      if (!functions.functions
-          .any((e) => e.startsWith("auth.Functions.deleteUser"))) {
-        functions.functions.add("auth.Functions.deleteUser()");
+      if (addDeleteUserFunction(functions.imports, functions.functions)) {
+        label(
+          "WARNING: `@mathrunet/masamune_auth` is a legacy package and its `deleteUser` does not verify the caller. Install `@mathrunet/masamune_firebase_auth`, replace the import in `firebase/functions/src/index.ts`, and redeploy.",
+        );
       }
       await functions.save();
     }
   }
+}
+
+/// Adds the `deleteUser` function and its import to [imports] and [functions].
+///
+/// An existing import of the legacy `@mathrunet/masamune_auth` package is kept to avoid duplicating the `auth` alias. Returns `true` in that case so that the caller can prompt for migration.
+///
+/// `deleteUser`のFunctionとそのimportを[imports]と[functions]に追加します。
+///
+/// 旧パッケージ`@mathrunet/masamune_auth`のimportが既にある場合は、`auth`の別名が重複しないようにそのまま残します。その場合は移行を促せるように`true`を返します。
+bool addDeleteUserFunction(List<String> imports, List<String> functions) {
+  final hasLegacyImport = imports.any(
+    (e) => e.contains("\"@mathrunet/masamune_auth\""),
+  );
+  if (!hasLegacyImport &&
+      !imports.any(
+        (e) => e.contains("\"@mathrunet/masamune_firebase_auth\""),
+      )) {
+    imports.add("import * as auth from \"@mathrunet/masamune_firebase_auth\";");
+  }
+  if (!functions.any((e) => e.startsWith("auth.Functions.deleteUser"))) {
+    functions.add("auth.Functions.deleteUser()");
+  }
+  return hasLegacyImport;
 }
 
 /// Code base for `Runner.entitlements`.
